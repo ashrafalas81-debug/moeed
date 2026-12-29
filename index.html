@@ -28,6 +28,182 @@ button{cursor:pointer;font-weight:700}.go{background:var(--p);color:#fff;border:
 .badge{display:inline-block;background:var(--warn);color:#fff;padding:2px 10px;border-radius:8px;font-size:12px;font-weight:700}
 kbd{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px;font-family:ui-monospace,monospace}
 .hint{font-size:13px;opacity:.7;margin-top:10px}
+
+/* ===== whiteboard (Rough.js) ===== */
+/* wb board */
+.wb-board{--muted:#6b7280;--st-ink:var(--ink);}
+@media (prefers-color-scheme:dark){ .wb-board{--muted:#9aa4b2;} }
+.wb-board {
+  width: 100%;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.wb-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: var(--p); }
+.wb-head-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 14px; width: 100%; }
+.wb-head-title {  font-size: clamp(19px, 2.3vw, 25px); font-weight: 800; color: var(--ink); line-height: 1.25; }
+.wb-head-sub { font-size: 14px; color: var(--muted); font-weight: 700; }
+.wb-underline-svg { width: min(290px, 70%); height: 10px; color: var(--p); overflow: visible; }
+.wb-underline-g path { stroke-linecap: round; transition: stroke-dashoffset .08s linear; }
+
+.wb-canvas { position: relative; width: 100%; padding: 4px 2px; min-height: 160px; }
+.wb-svg-arrows { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible; }
+.wb-svg-labels { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.wb-body { position: relative; z-index: 3; }
+
+.tone-blue { --tc: #1d4ed8; --tbg: rgba(29, 78, 216, .09); --tring: rgba(29, 78, 216, .20); }
+.tone-teal { --tc: #0f766e; --tbg: rgba(15, 118, 110, .09); --tring: rgba(15, 118, 110, .20); }
+.tone-amber { --tc: #b45309; --tbg: rgba(180, 83, 9, .09); --tring: rgba(180, 83, 9, .22); }
+.tone-rose { --tc: #be123c; --tbg: rgba(190, 18, 60, .09); --tring: rgba(190, 18, 60, .20); }
+.tone-purple { --tc: #6d28d9; --tbg: rgba(109, 40, 217, .09); --tring: rgba(109, 40, 217, .20); }
+
+/* Whiteboard Marker Step Block — structured, clean, English-first */
+.wb-item {
+  background: var(--card);
+  border: 1.8px solid var(--line);
+  border-left: 5px solid var(--tc, #1d4ed8);
+  border-radius: 12px 14px 12px 10px;
+  padding: 11px 14px;
+  display: flex; flex-direction: column; gap: 5px;
+  cursor: pointer; min-width: 0;
+  opacity: 0; transform: translateY(10px) scale(.985);
+  transition: opacity .35s ease, transform .35s cubic-bezier(.2,.8,.2,1), border-color .25s, box-shadow .25s;
+}
+.wb-item.is-visible { opacity: 1; transform: none; }
+.wb-item.is-active { border-color: var(--tc); box-shadow: 0 0 0 4px var(--tring), 0 8px 20px rgba(15, 23, 42, .08); }
+.wb-item.is-done { opacity: .96; }
+
+.wb-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wb-circle {
+  width: 24px; height: 24px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-size: 12px; font-weight: 800;
+  border: 2px solid var(--tc); color: var(--tc); background: var(--tbg);
+}
+.wb-item.is-active .wb-circle { background: var(--tc); color: #fff; }
+.wb-term {  font-size: 15px; font-weight: 800; color: var(--tc); line-height: 1.3; }
+.wb-en-note {
+   direction: ltr; text-align: left;
+  font-size: 14.5px; font-weight: 600; color: var(--ink); line-height: 1.5; min-height: 1.45em;
+}
+.wb-arabic { font-size: 15.5px; font-weight: 600; color: var(--ink); line-height: 1.55; min-height: 1.5em; }
+.wb-ar-cue {
+  direction: rtl; text-align: right; font-size: 12.5px; font-weight: 700;
+  color: var(--muted); line-height: 1.45;
+  padding-top: 4px; border-top: 1px dashed var(--line);
+  opacity: 0; transition: opacity .3s ease;
+}
+.wb-ar-cue.shown { opacity: 1; }
+
+/* Word-by-word live writing + glowing marker pen tip */
+.wb-w { opacity: 0; display: inline; transition: opacity .12s ease; }
+.wb-w.shown { opacity: 1; }
+.wb-pen {
+  display: none; width: 6px; height: 16px; border-radius: 3px;
+  background: var(--tc, #1d4ed8); vertical-align: middle; margin-inline-start: 4px;
+  box-shadow: 0 0 10px var(--tc, #1d4ed8);
+  animation: penBlink .55s steps(2) infinite;
+}
+.wb-pen.active { display: inline-block; }
+@keyframes penBlink { 50% { opacity: .25; } }
+
+/* Animated yellow highlighter marker sweep */
+.wb-hl-wrap { margin-top: 2px; text-align: left; }
+.wb-hl {
+  display: inline-block; position: relative; 
+  font-size: 12.5px; font-weight: 800;
+  padding: 2px 9px; border-radius: 6px; color: #78350f;
+  background: linear-gradient(90deg, rgba(253, 224, 71, .80), rgba(254, 240, 138, .88)) no-repeat;
+  background-size: 0% 100%; background-position: left center;
+  transition: background-size .55s cubic-bezier(.25,.8,.25,1);
+}
+.wb-hl.sm { font-size: 11px; padding: 1px 7px; }
+.wb-hl.lit { background-size: 100% 100%; }
+.wb-hl .en { background: transparent; padding: 0; color: inherit; border-radius: 0; }
+
+/* Layout 1: Vertical Classic Whiteboard Steps */
+.wb-steps-col { display: flex; flex-direction: column; gap: 0; max-width: 860px; margin: 0 auto; width: 100%; }
+.wb-steps-col .wb-item { padding: 8px 14px; gap: 3px; }
+.wb-steps-col .wb-en-note { font-size: 14px; line-height: 1.42; }
+.wb-steps-col .wb-ar-cue { font-size: 12px; padding-top: 3px; }
+.wb-v-arrow {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: var(--tc); padding: 0; height: 24px; opacity: 0; transform: translateY(-4px);
+  transition: opacity .35s ease, transform .35s ease;
+}
+.wb-v-arrow .wb-v-svg { width: 28px; height: 24px; overflow: visible; flex: none; }
+.wb-v-arrow.is-visible { opacity: 1; transform: none; }
+.wb-conn-pill {
+  background: var(--tbg); color: var(--tc); border: 1.5px solid var(--tc);
+  border-radius: 999px; padding: 1px 10px; 
+  font-size: 11.5px; font-weight: 800; white-space: nowrap;
+}
+
+/* Layout 2: Horizontal / 2-row Pathway (LTR 1 -> 2 -> 3) */
+.wb-pathway { display: grid; direction: ltr; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 40px 88px; align-items: stretch; }
+@media (max-width: 720px) { .wb-pathway { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+
+/* Layout 3: Branch Map */
+.wb-branch { display: flex; flex-direction: column; align-items: center; gap: 48px; }
+.wb-root {
+  max-width: 420px; width: 100%; text-align: center; padding: 12px 20px;
+  background: var(--card); color: var(--ink);
+  border: 2.5px solid var(--p); border-radius: 14px 18px 14px 12px;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, .12);
+  opacity: 0; transform: scale(.96); transition: opacity .35s, transform .35s, box-shadow .3s;
+}
+.wb-root.is-visible { opacity: 1; transform: none; }
+.wb-root.is-active { box-shadow: 0 0 0 5px rgba(37, 99, 235, .22), 0 8px 24px rgba(37, 99, 235, .2); }
+.wb-root-t {  font-size: 18px; font-weight: 800; color: var(--p); line-height: 1.3; }
+.wb-root-s { font-size: 13px; color: var(--muted); margin-top: 3px; font-weight: 700; }
+.wb-branch-grid { width: 100%; direction: ltr; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 760px) { .wb-branch-grid { grid-template-columns: minmax(0, 1fr); } .wb-branch { gap: 24px; } }
+
+/* Rough.js SVG Arrow Groups & Connector Pills */
+g.wb-arrow-g path { stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: stroke-dashoffset .08s linear, opacity .25s; }
+g.wb-arrow-g.is-active path { filter: drop-shadow(0 0 3px var(--tring)); }
+.wb-svg-pill {
+  position: absolute; transform: translate(-50%, -50%) scale(.88);
+  background: var(--card); color: var(--tc); border: 1.5px solid var(--tc);
+  border-radius: 999px; padding: 1px 9px; 
+  font-size: 11.5px; font-weight: 800; line-height: 1.4;
+  white-space: nowrap; opacity: 0; box-shadow: 0 2px 8px rgba(15, 23, 42, .10);
+  transition: opacity .28s, transform .28s;
+}
+.wb-svg-pill.is-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.wb-svg-pill.is-active { background: var(--tc); color: #fff; }
+
+/* Layout 4: Split Whiteboard Compare */
+.wb-cmp { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.wb-cmp-head { display: grid; grid-template-columns: minmax(0, 1fr) 144px minmax(0, 1fr); gap: 12px; }
+.wb-cmp-h {
+  padding: 8px 14px; border-radius: 10px; 
+  font-weight: 800; font-size: 15.5px; text-align: center;
+  border-bottom: 3.5px solid currentColor; background: var(--card);
+}
+.wb-cmp-h.left { color: #1d4ed8; }
+.wb-cmp-h.right { color: #0f766e; }
+.wb-cmp-mid-h { display: grid; place-items: center;  font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.wb-cmp-line-svg { width: 100%; height: 8px; display: block; overflow: visible; }
+.wb-cmp-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 144px minmax(0, 1fr); gap: 12px; align-items: stretch;
+  cursor: pointer; opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s;
+}
+.wb-cmp-row.is-visible { opacity: 1; transform: none; }
+.wb-cmp-cell {
+  background: var(--card); border: 1.8px solid var(--line); border-radius: 10px;
+  padding: 10px 13px; 
+  font-size: 14px; font-weight: 600; line-height: 1.5;
+  display: flex; align-items: center; justify-content: flex-start; text-align: left;
+}
+.wb-cmp-cell[dir="rtl"] { justify-content: center; text-align: center; }
+.wb-cmp-row.is-active .wb-cmp-cell { border-color: var(--tc); box-shadow: 0 0 0 3px var(--tring); }
+.wb-cmp-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
+@media (max-width: 680px) {
+  .wb-cmp-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wb-cmp-mid-h { display: none; }
+  .wb-cmp-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wb-cmp-mid { grid-column: 1 / -1; flex-direction: row; gap: 8px; order: -1; }
+}
+
+
 </style></head><body>
 <div id="prog"></div>
 <div id="setup">
@@ -35,9 +211,14 @@ kbd{background:var(--card);border:1px solid var(--line);border-radius:6px;paddin
 <input id="key" type="password" placeholder="مفتاح Gemini API" autocomplete="off">
 <label><input id="keep" type="checkbox" style="width:auto"> احفظ المفتاح على الجهاز ده</label>
 <input id="file" type="file" accept="application/pdf">
-<select id="voice"><option value="Charon">صوت دكتور</option><option value="Aoede">صوت دكتورة</option></select>
+<select id="voice">
+<option value="Charon" selected>Gemini: دكتور مصري (مدفوع)</option>
+<option value="Aoede">Gemini: دكتورة مصرية (مدفوعة)</option>
+<option value="device">صوت جهازك — مجاني</option>
+</select>
 <select id="mode"><option value="step">صوت لكل خطوة (يبدأ أسرع ومتزامن)</option><option value="slide">صوت لكل سبورة (أوفر في الحصة)</option></select>
 <button class="go" id="start">ابدأ الشرح</button>
+<p class="hint" id="voicehint">الصوت الافتراضي هو Gemini (المصري الطبيعي، مدفوع). لو عايز تشتغل ببلاش اختار «صوت جهازك» من القايمة — بيشتغل من غير نت ومن غير أي فلوس، بس جودته أقل.</p>
 <p class="hint">اختصارات: <kbd>←</kbd> التالي، <kbd>→</kbd> السابق، <kbd>Space</kbd> تشغيل/إيقاف، <kbd>Esc</kbd> إيقاف/إلغاء التحميل</p>
 </div>
 <p id="status"></p>
@@ -56,6 +237,544 @@ kbd{background:var(--card);border:1px solid var(--line);border-radius:6px;paddin
   <button id="next" title="التالي (←)">التالي</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+var rough=function(){"use strict";function t(t,e,s){if(t&&t.length){const[n,o]=e,a=Math.PI/180*s,h=Math.cos(a),r=Math.sin(a);for(const e of t){const[t,s]=e;e[0]=(t-n)*h-(s-o)*r+n,e[1]=(t-n)*r+(s-o)*h+o}}}function e(t,e){return t[0]===e[0]&&t[1]===e[1]}function s(s,n,o,a=1){const h=o,r=Math.max(n,.1),i=s[0]&&s[0][0]&&"number"==typeof s[0][0]?[s]:s,c=[0,0];if(h)for(const e of i)t(e,c,h);const l=function(t,s,n){const o=[];for(const s of t){const t=[...s];e(t[0],t[t.length-1])||t.push([t[0][0],t[0][1]]),t.length>2&&o.push(t)}const a=[];s=Math.max(s,.1);const h=[];for(const t of o)for(let e=0;e<t.length-1;e++){const s=t[e],n=t[e+1];if(s[1]!==n[1]){const t=Math.min(s[1],n[1]);h.push({ymin:t,ymax:Math.max(s[1],n[1]),x:t===s[1]?s[0]:n[0],islope:(n[0]-s[0])/(n[1]-s[1])})}}if(h.sort(((t,e)=>t.ymin<e.ymin?-1:t.ymin>e.ymin?1:t.x<e.x?-1:t.x>e.x?1:t.ymax===e.ymax?0:(t.ymax-e.ymax)/Math.abs(t.ymax-e.ymax))),!h.length)return a;let r=[],i=h[0].ymin,c=0;for(;r.length||h.length;){if(h.length){let t=-1;for(let e=0;e<h.length&&!(h[e].ymin>i);e++)t=e;h.splice(0,t+1).forEach((t=>{r.push({s:i,edge:t})}))}if(r=r.filter((t=>!(t.edge.ymax<=i))),r.sort(((t,e)=>t.edge.x===e.edge.x?0:(t.edge.x-e.edge.x)/Math.abs(t.edge.x-e.edge.x))),(1!==n||c%s==0)&&r.length>1)for(let t=0;t<r.length;t+=2){const e=t+1;if(e>=r.length)break;const s=r[t].edge,n=r[e].edge;a.push([[Math.round(s.x),i],[Math.round(n.x),i]])}i+=n,r.forEach((t=>{t.edge.x=t.edge.x+n*t.edge.islope})),c++}return a}(i,r,a);if(h){for(const e of i)t(e,c,-h);!function(e,s,n){const o=[];e.forEach((t=>o.push(...t))),t(o,s,n)}(l,c,-h)}return l}function n(t,e){var n;const o=e.hachureAngle+90;let a=e.hachureGap;a<0&&(a=4*e.strokeWidth),a=Math.round(Math.max(a,.1));let h=1;return e.roughness>=1&&((null===(n=e.randomizer)||void 0===n?void 0:n.next())||Math.random())>.7&&(h=a),s(t,a,o,h||1)}class o{constructor(t){this.helper=t}fillPolygons(t,e){return this._fillPolygons(t,e)}_fillPolygons(t,e){const s=n(t,e);return{type:"fillSketch",ops:this.renderLines(s,e)}}renderLines(t,e){const s=[];for(const n of t)s.push(...this.helper.doubleLineOps(n[0][0],n[0][1],n[1][0],n[1][1],e));return s}}function a(t){const e=t[0],s=t[1];return Math.sqrt(Math.pow(e[0]-s[0],2)+Math.pow(e[1]-s[1],2))}class h extends o{fillPolygons(t,e){let s=e.hachureGap;s<0&&(s=4*e.strokeWidth),s=Math.max(s,.1);const o=n(t,Object.assign({},e,{hachureGap:s})),h=Math.PI/180*e.hachureAngle,r=[],i=.5*s*Math.cos(h),c=.5*s*Math.sin(h);for(const[t,e]of o)a([t,e])&&r.push([[t[0]-i,t[1]+c],[...e]],[[t[0]+i,t[1]-c],[...e]]);return{type:"fillSketch",ops:this.renderLines(r,e)}}}class r extends o{fillPolygons(t,e){const s=this._fillPolygons(t,e),n=Object.assign({},e,{hachureAngle:e.hachureAngle+90}),o=this._fillPolygons(t,n);return s.ops=s.ops.concat(o.ops),s}}class i{constructor(t){this.helper=t}fillPolygons(t,e){const s=n(t,e=Object.assign({},e,{hachureAngle:0}));return this.dotsOnLines(s,e)}dotsOnLines(t,e){const s=[];let n=e.hachureGap;n<0&&(n=4*e.strokeWidth),n=Math.max(n,.1);let o=e.fillWeight;o<0&&(o=e.strokeWidth/2);const h=n/4;for(const r of t){const t=a(r),i=t/n,c=Math.ceil(i)-1,l=t-c*n,u=(r[0][0]+r[1][0])/2-n/4,p=Math.min(r[0][1],r[1][1]);for(let t=0;t<c;t++){const a=p+l+t*n,r=u-h+2*Math.random()*h,i=a-h+2*Math.random()*h,c=this.helper.ellipse(r,i,o,o,e);s.push(...c.ops)}}return{type:"fillSketch",ops:s}}}class c{constructor(t){this.helper=t}fillPolygons(t,e){const s=n(t,e);return{type:"fillSketch",ops:this.dashedLine(s,e)}}dashedLine(t,e){const s=e.dashOffset<0?e.hachureGap<0?4*e.strokeWidth:e.hachureGap:e.dashOffset,n=e.dashGap<0?e.hachureGap<0?4*e.strokeWidth:e.hachureGap:e.dashGap,o=[];return t.forEach((t=>{const h=a(t),r=Math.floor(h/(s+n)),i=(h+n-r*(s+n))/2;let c=t[0],l=t[1];c[0]>l[0]&&(c=t[1],l=t[0]);const u=Math.atan((l[1]-c[1])/(l[0]-c[0]));for(let t=0;t<r;t++){const a=t*(s+n),h=a+s,r=[c[0]+a*Math.cos(u)+i*Math.cos(u),c[1]+a*Math.sin(u)+i*Math.sin(u)],l=[c[0]+h*Math.cos(u)+i*Math.cos(u),c[1]+h*Math.sin(u)+i*Math.sin(u)];o.push(...this.helper.doubleLineOps(r[0],r[1],l[0],l[1],e))}})),o}}class l{constructor(t){this.helper=t}fillPolygons(t,e){const s=e.hachureGap<0?4*e.strokeWidth:e.hachureGap,o=e.zigzagOffset<0?s:e.zigzagOffset,a=n(t,e=Object.assign({},e,{hachureGap:s+o}));return{type:"fillSketch",ops:this.zigzagLines(a,o,e)}}zigzagLines(t,e,s){const n=[];return t.forEach((t=>{const o=a(t),h=Math.round(o/(2*e));let r=t[0],i=t[1];r[0]>i[0]&&(r=t[1],i=t[0]);const c=Math.atan((i[1]-r[1])/(i[0]-r[0]));for(let t=0;t<h;t++){const o=2*t*e,a=2*(t+1)*e,h=Math.sqrt(2*Math.pow(e,2)),i=[r[0]+o*Math.cos(c),r[1]+o*Math.sin(c)],l=[r[0]+a*Math.cos(c),r[1]+a*Math.sin(c)],u=[i[0]+h*Math.cos(c+Math.PI/4),i[1]+h*Math.sin(c+Math.PI/4)];n.push(...this.helper.doubleLineOps(i[0],i[1],u[0],u[1],s),...this.helper.doubleLineOps(u[0],u[1],l[0],l[1],s))}})),n}}const u={};class p{constructor(t){this.seed=t}next(){return this.seed?(2**31-1&(this.seed=Math.imul(48271,this.seed)))/2**31:Math.random()}}const f=0,d=1,g=2,M={A:7,a:7,C:6,c:6,H:1,h:1,L:2,l:2,M:2,m:2,Q:4,q:4,S:4,s:4,T:2,t:2,V:1,v:1,Z:0,z:0};function k(t,e){return t.type===e}function b(t){const e=[],s=function(t){const e=new Array;for(;""!==t;)if(t.match(/^([ \t\r\n,]+)/))t=t.substr(RegExp.$1.length);else if(t.match(/^([aAcChHlLmMqQsStTvVzZ])/))e[e.length]={type:f,text:RegExp.$1},t=t.substr(RegExp.$1.length);else{if(!t.match(/^(([-+]?[0-9]+(\.[0-9]*)?|[-+]?\.[0-9]+)([eE][-+]?[0-9]+)?)/))return[];e[e.length]={type:d,text:`${parseFloat(RegExp.$1)}`},t=t.substr(RegExp.$1.length)}return e[e.length]={type:g,text:""},e}(t);let n="BOD",o=0,a=s[o];for(;!k(a,g);){let h=0;const r=[];if("BOD"===n){if("M"!==a.text&&"m"!==a.text)return b("M0,0"+t);o++,h=M[a.text],n=a.text}else k(a,d)?h=M[n]:(o++,h=M[a.text],n=a.text);if(!(o+h<s.length))throw new Error("Path data ended short");for(let t=o;t<o+h;t++){const e=s[t];if(!k(e,d))throw new Error("Param not a number: "+n+","+e.text);r[r.length]=+e.text}if("number"!=typeof M[n])throw new Error("Bad segment: "+n);{const t={key:n,data:r};e.push(t),o+=h,a=s[o],"M"===n&&(n="L"),"m"===n&&(n="l")}}return e}function y(t){let e=0,s=0,n=0,o=0;const a=[];for(const{key:h,data:r}of t)switch(h){case"M":a.push({key:"M",data:[...r]}),[e,s]=r,[n,o]=r;break;case"m":e+=r[0],s+=r[1],a.push({key:"M",data:[e,s]}),n=e,o=s;break;case"L":a.push({key:"L",data:[...r]}),[e,s]=r;break;case"l":e+=r[0],s+=r[1],a.push({key:"L",data:[e,s]});break;case"C":a.push({key:"C",data:[...r]}),e=r[4],s=r[5];break;case"c":{const t=r.map(((t,n)=>n%2?t+s:t+e));a.push({key:"C",data:t}),e=t[4],s=t[5];break}case"Q":a.push({key:"Q",data:[...r]}),e=r[2],s=r[3];break;case"q":{const t=r.map(((t,n)=>n%2?t+s:t+e));a.push({key:"Q",data:t}),e=t[2],s=t[3];break}case"A":a.push({key:"A",data:[...r]}),e=r[5],s=r[6];break;case"a":e+=r[5],s+=r[6],a.push({key:"A",data:[r[0],r[1],r[2],r[3],r[4],e,s]});break;case"H":a.push({key:"H",data:[...r]}),e=r[0];break;case"h":e+=r[0],a.push({key:"H",data:[e]});break;case"V":a.push({key:"V",data:[...r]}),s=r[0];break;case"v":s+=r[0],a.push({key:"V",data:[s]});break;case"S":a.push({key:"S",data:[...r]}),e=r[2],s=r[3];break;case"s":{const t=r.map(((t,n)=>n%2?t+s:t+e));a.push({key:"S",data:t}),e=t[2],s=t[3];break}case"T":a.push({key:"T",data:[...r]}),e=r[0],s=r[1];break;case"t":e+=r[0],s+=r[1],a.push({key:"T",data:[e,s]});break;case"Z":case"z":a.push({key:"Z",data:[]}),e=n,s=o}return a}function m(t){const e=[];let s="",n=0,o=0,a=0,h=0,r=0,i=0;for(const{key:c,data:l}of t){switch(c){case"M":e.push({key:"M",data:[...l]}),[n,o]=l,[a,h]=l;break;case"C":e.push({key:"C",data:[...l]}),n=l[4],o=l[5],r=l[2],i=l[3];break;case"L":e.push({key:"L",data:[...l]}),[n,o]=l;break;case"H":n=l[0],e.push({key:"L",data:[n,o]});break;case"V":o=l[0],e.push({key:"L",data:[n,o]});break;case"S":{let t=0,a=0;"C"===s||"S"===s?(t=n+(n-r),a=o+(o-i)):(t=n,a=o),e.push({key:"C",data:[t,a,...l]}),r=l[0],i=l[1],n=l[2],o=l[3];break}case"T":{const[t,a]=l;let h=0,c=0;"Q"===s||"T"===s?(h=n+(n-r),c=o+(o-i)):(h=n,c=o);const u=n+2*(h-n)/3,p=o+2*(c-o)/3,f=t+2*(h-t)/3,d=a+2*(c-a)/3;e.push({key:"C",data:[u,p,f,d,t,a]}),r=h,i=c,n=t,o=a;break}case"Q":{const[t,s,a,h]=l,c=n+2*(t-n)/3,u=o+2*(s-o)/3,p=a+2*(t-a)/3,f=h+2*(s-h)/3;e.push({key:"C",data:[c,u,p,f,a,h]}),r=t,i=s,n=a,o=h;break}case"A":{const t=Math.abs(l[0]),s=Math.abs(l[1]),a=l[2],h=l[3],r=l[4],i=l[5],c=l[6];if(0===t||0===s)e.push({key:"C",data:[n,o,i,c,i,c]}),n=i,o=c;else if(n!==i||o!==c){x(n,o,i,c,t,s,a,h,r).forEach((function(t){e.push({key:"C",data:t})})),n=i,o=c}break}case"Z":e.push({key:"Z",data:[]}),n=a,o=h}s=c}return e}function w(t,e,s){return[t*Math.cos(s)-e*Math.sin(s),t*Math.sin(s)+e*Math.cos(s)]}function x(t,e,s,n,o,a,h,r,i,c){const l=(u=h,Math.PI*u/180);var u;let p=[],f=0,d=0,g=0,M=0;if(c)[f,d,g,M]=c;else{[t,e]=w(t,e,-l),[s,n]=w(s,n,-l);const h=(t-s)/2,c=(e-n)/2;let u=h*h/(o*o)+c*c/(a*a);u>1&&(u=Math.sqrt(u),o*=u,a*=u);const p=o*o,k=a*a,b=p*k-p*c*c-k*h*h,y=p*c*c+k*h*h,m=(r===i?-1:1)*Math.sqrt(Math.abs(b/y));g=m*o*c/a+(t+s)/2,M=m*-a*h/o+(e+n)/2,f=Math.asin(parseFloat(((e-M)/a).toFixed(9))),d=Math.asin(parseFloat(((n-M)/a).toFixed(9))),t<g&&(f=Math.PI-f),s<g&&(d=Math.PI-d),f<0&&(f=2*Math.PI+f),d<0&&(d=2*Math.PI+d),i&&f>d&&(f-=2*Math.PI),!i&&d>f&&(d-=2*Math.PI)}let k=d-f;if(Math.abs(k)>120*Math.PI/180){const t=d,e=s,r=n;d=i&&d>f?f+120*Math.PI/180*1:f+120*Math.PI/180*-1,p=x(s=g+o*Math.cos(d),n=M+a*Math.sin(d),e,r,o,a,h,0,i,[d,t,g,M])}k=d-f;const b=Math.cos(f),y=Math.sin(f),m=Math.cos(d),P=Math.sin(d),v=Math.tan(k/4),S=4/3*o*v,O=4/3*a*v,L=[t,e],T=[t+S*y,e-O*b],D=[s+S*P,n-O*m],A=[s,n];if(T[0]=2*L[0]-T[0],T[1]=2*L[1]-T[1],c)return[T,D,A].concat(p);{p=[T,D,A].concat(p);const t=[];for(let e=0;e<p.length;e+=3){const s=w(p[e][0],p[e][1],l),n=w(p[e+1][0],p[e+1][1],l),o=w(p[e+2][0],p[e+2][1],l);t.push([s[0],s[1],n[0],n[1],o[0],o[1]])}return t}}const P={randOffset:function(t,e){return G(t,e)},randOffsetWithRange:function(t,e,s){return E(t,e,s)},ellipse:function(t,e,s,n,o){const a=T(s,n,o);return D(t,e,o,a).opset},doubleLineOps:function(t,e,s,n,o){return $(t,e,s,n,o,!0)}};function v(t,e,s,n,o){return{type:"path",ops:$(t,e,s,n,o)}}function S(t,e,s){const n=(t||[]).length;if(n>2){const o=[];for(let e=0;e<n-1;e++)o.push(...$(t[e][0],t[e][1],t[e+1][0],t[e+1][1],s));return e&&o.push(...$(t[n-1][0],t[n-1][1],t[0][0],t[0][1],s)),{type:"path",ops:o}}return 2===n?v(t[0][0],t[0][1],t[1][0],t[1][1],s):{type:"path",ops:[]}}function O(t,e,s,n,o){return function(t,e){return S(t,!0,e)}([[t,e],[t+s,e],[t+s,e+n],[t,e+n]],o)}function L(t,e){if(t.length){const s="number"==typeof t[0][0]?[t]:t,n=j(s[0],1*(1+.2*e.roughness),e),o=e.disableMultiStroke?[]:j(s[0],1.5*(1+.22*e.roughness),z(e));for(let t=1;t<s.length;t++){const a=s[t];if(a.length){const t=j(a,1*(1+.2*e.roughness),e),s=e.disableMultiStroke?[]:j(a,1.5*(1+.22*e.roughness),z(e));for(const e of t)"move"!==e.op&&n.push(e);for(const t of s)"move"!==t.op&&o.push(t)}}return{type:"path",ops:n.concat(o)}}return{type:"path",ops:[]}}function T(t,e,s){const n=Math.sqrt(2*Math.PI*Math.sqrt((Math.pow(t/2,2)+Math.pow(e/2,2))/2)),o=Math.ceil(Math.max(s.curveStepCount,s.curveStepCount/Math.sqrt(200)*n)),a=2*Math.PI/o;let h=Math.abs(t/2),r=Math.abs(e/2);const i=1-s.curveFitting;return h+=G(h*i,s),r+=G(r*i,s),{increment:a,rx:h,ry:r}}function D(t,e,s,n){const[o,a]=F(n.increment,t,e,n.rx,n.ry,1,n.increment*E(.1,E(.4,1,s),s),s);let h=q(o,null,s);if(!s.disableMultiStroke&&0!==s.roughness){const[o]=F(n.increment,t,e,n.rx,n.ry,1.5,0,s),a=q(o,null,s);h=h.concat(a)}return{estimatedPoints:a,opset:{type:"path",ops:h}}}function A(t,e,s,n,o,a,h,r,i){const c=t,l=e;let u=Math.abs(s/2),p=Math.abs(n/2);u+=G(.01*u,i),p+=G(.01*p,i);let f=o,d=a;for(;f<0;)f+=2*Math.PI,d+=2*Math.PI;d-f>2*Math.PI&&(f=0,d=2*Math.PI);const g=2*Math.PI/i.curveStepCount,M=Math.min(g/2,(d-f)/2),k=V(M,c,l,u,p,f,d,1,i);if(!i.disableMultiStroke){const t=V(M,c,l,u,p,f,d,1.5,i);k.push(...t)}return h&&(r?k.push(...$(c,l,c+u*Math.cos(f),l+p*Math.sin(f),i),...$(c,l,c+u*Math.cos(d),l+p*Math.sin(d),i)):k.push({op:"lineTo",data:[c,l]},{op:"lineTo",data:[c+u*Math.cos(f),l+p*Math.sin(f)]})),{type:"path",ops:k}}function _(t,e){const s=m(y(b(t))),n=[];let o=[0,0],a=[0,0];for(const{key:t,data:h}of s)switch(t){case"M":a=[h[0],h[1]],o=[h[0],h[1]];break;case"L":n.push(...$(a[0],a[1],h[0],h[1],e)),a=[h[0],h[1]];break;case"C":{const[t,s,o,r,i,c]=h;n.push(...Z(t,s,o,r,i,c,a,e)),a=[i,c];break}case"Z":n.push(...$(a[0],a[1],o[0],o[1],e)),a=[o[0],o[1]]}return{type:"path",ops:n}}function I(t,e){const s=[];for(const n of t)if(n.length){const t=e.maxRandomnessOffset||0,o=n.length;if(o>2){s.push({op:"move",data:[n[0][0]+G(t,e),n[0][1]+G(t,e)]});for(let a=1;a<o;a++)s.push({op:"lineTo",data:[n[a][0]+G(t,e),n[a][1]+G(t,e)]})}}return{type:"fillPath",ops:s}}function C(t,e){return function(t,e){let s=t.fillStyle||"hachure";if(!u[s])switch(s){case"zigzag":u[s]||(u[s]=new h(e));break;case"cross-hatch":u[s]||(u[s]=new r(e));break;case"dots":u[s]||(u[s]=new i(e));break;case"dashed":u[s]||(u[s]=new c(e));break;case"zigzag-line":u[s]||(u[s]=new l(e));break;default:s="hachure",u[s]||(u[s]=new o(e))}return u[s]}(e,P).fillPolygons(t,e)}function z(t){const e=Object.assign({},t);return e.randomizer=void 0,t.seed&&(e.seed=t.seed+1),e}function W(t){return t.randomizer||(t.randomizer=new p(t.seed||0)),t.randomizer.next()}function E(t,e,s,n=1){return s.roughness*n*(W(s)*(e-t)+t)}function G(t,e,s=1){return E(-t,t,e,s)}function $(t,e,s,n,o,a=!1){const h=a?o.disableMultiStrokeFill:o.disableMultiStroke,r=R(t,e,s,n,o,!0,!1);if(h)return r;const i=R(t,e,s,n,o,!0,!0);return r.concat(i)}function R(t,e,s,n,o,a,h){const r=Math.pow(t-s,2)+Math.pow(e-n,2),i=Math.sqrt(r);let c=1;c=i<200?1:i>500?.4:-.0016668*i+1.233334;let l=o.maxRandomnessOffset||0;l*l*100>r&&(l=i/10);const u=l/2,p=.2+.2*W(o);let f=o.bowing*o.maxRandomnessOffset*(n-e)/200,d=o.bowing*o.maxRandomnessOffset*(t-s)/200;f=G(f,o,c),d=G(d,o,c);const g=[],M=()=>G(u,o,c),k=()=>G(l,o,c),b=o.preserveVertices;return a&&(h?g.push({op:"move",data:[t+(b?0:M()),e+(b?0:M())]}):g.push({op:"move",data:[t+(b?0:G(l,o,c)),e+(b?0:G(l,o,c))]})),h?g.push({op:"bcurveTo",data:[f+t+(s-t)*p+M(),d+e+(n-e)*p+M(),f+t+2*(s-t)*p+M(),d+e+2*(n-e)*p+M(),s+(b?0:M()),n+(b?0:M())]}):g.push({op:"bcurveTo",data:[f+t+(s-t)*p+k(),d+e+(n-e)*p+k(),f+t+2*(s-t)*p+k(),d+e+2*(n-e)*p+k(),s+(b?0:k()),n+(b?0:k())]}),g}function j(t,e,s){if(!t.length)return[];const n=[];n.push([t[0][0]+G(e,s),t[0][1]+G(e,s)]),n.push([t[0][0]+G(e,s),t[0][1]+G(e,s)]);for(let o=1;o<t.length;o++)n.push([t[o][0]+G(e,s),t[o][1]+G(e,s)]),o===t.length-1&&n.push([t[o][0]+G(e,s),t[o][1]+G(e,s)]);return q(n,null,s)}function q(t,e,s){const n=t.length,o=[];if(n>3){const a=[],h=1-s.curveTightness;o.push({op:"move",data:[t[1][0],t[1][1]]});for(let e=1;e+2<n;e++){const s=t[e];a[0]=[s[0],s[1]],a[1]=[s[0]+(h*t[e+1][0]-h*t[e-1][0])/6,s[1]+(h*t[e+1][1]-h*t[e-1][1])/6],a[2]=[t[e+1][0]+(h*t[e][0]-h*t[e+2][0])/6,t[e+1][1]+(h*t[e][1]-h*t[e+2][1])/6],a[3]=[t[e+1][0],t[e+1][1]],o.push({op:"bcurveTo",data:[a[1][0],a[1][1],a[2][0],a[2][1],a[3][0],a[3][1]]})}if(e&&2===e.length){const t=s.maxRandomnessOffset;o.push({op:"lineTo",data:[e[0]+G(t,s),e[1]+G(t,s)]})}}else 3===n?(o.push({op:"move",data:[t[1][0],t[1][1]]}),o.push({op:"bcurveTo",data:[t[1][0],t[1][1],t[2][0],t[2][1],t[2][0],t[2][1]]})):2===n&&o.push(...R(t[0][0],t[0][1],t[1][0],t[1][1],s,!0,!0));return o}function F(t,e,s,n,o,a,h,r){const i=[],c=[];if(0===r.roughness){t/=4,c.push([e+n*Math.cos(-t),s+o*Math.sin(-t)]);for(let a=0;a<=2*Math.PI;a+=t){const t=[e+n*Math.cos(a),s+o*Math.sin(a)];i.push(t),c.push(t)}c.push([e+n*Math.cos(0),s+o*Math.sin(0)]),c.push([e+n*Math.cos(t),s+o*Math.sin(t)])}else{const l=G(.5,r)-Math.PI/2;c.push([G(a,r)+e+.9*n*Math.cos(l-t),G(a,r)+s+.9*o*Math.sin(l-t)]);const u=2*Math.PI+l-.01;for(let h=l;h<u;h+=t){const t=[G(a,r)+e+n*Math.cos(h),G(a,r)+s+o*Math.sin(h)];i.push(t),c.push(t)}c.push([G(a,r)+e+n*Math.cos(l+2*Math.PI+.5*h),G(a,r)+s+o*Math.sin(l+2*Math.PI+.5*h)]),c.push([G(a,r)+e+.98*n*Math.cos(l+h),G(a,r)+s+.98*o*Math.sin(l+h)]),c.push([G(a,r)+e+.9*n*Math.cos(l+.5*h),G(a,r)+s+.9*o*Math.sin(l+.5*h)])}return[c,i]}function V(t,e,s,n,o,a,h,r,i){const c=a+G(.1,i),l=[];l.push([G(r,i)+e+.9*n*Math.cos(c-t),G(r,i)+s+.9*o*Math.sin(c-t)]);for(let a=c;a<=h;a+=t)l.push([G(r,i)+e+n*Math.cos(a),G(r,i)+s+o*Math.sin(a)]);return l.push([e+n*Math.cos(h),s+o*Math.sin(h)]),l.push([e+n*Math.cos(h),s+o*Math.sin(h)]),q(l,null,i)}function Z(t,e,s,n,o,a,h,r){const i=[],c=[r.maxRandomnessOffset||1,(r.maxRandomnessOffset||1)+.3];let l=[0,0];const u=r.disableMultiStroke?1:2,p=r.preserveVertices;for(let f=0;f<u;f++)0===f?i.push({op:"move",data:[h[0],h[1]]}):i.push({op:"move",data:[h[0]+(p?0:G(c[0],r)),h[1]+(p?0:G(c[0],r))]}),l=p?[o,a]:[o+G(c[f],r),a+G(c[f],r)],i.push({op:"bcurveTo",data:[t+G(c[f],r),e+G(c[f],r),s+G(c[f],r),n+G(c[f],r),l[0],l[1]]});return i}function Q(t){return[...t]}function H(t,e=0){const s=t.length;if(s<3)throw new Error("A curve must have at least three points.");const n=[];if(3===s)n.push(Q(t[0]),Q(t[1]),Q(t[2]),Q(t[2]));else{const s=[];s.push(t[0],t[0]);for(let e=1;e<t.length;e++)s.push(t[e]),e===t.length-1&&s.push(t[e]);const o=[],a=1-e;n.push(Q(s[0]));for(let t=1;t+2<s.length;t++){const e=s[t];o[0]=[e[0],e[1]],o[1]=[e[0]+(a*s[t+1][0]-a*s[t-1][0])/6,e[1]+(a*s[t+1][1]-a*s[t-1][1])/6],o[2]=[s[t+1][0]+(a*s[t][0]-a*s[t+2][0])/6,s[t+1][1]+(a*s[t][1]-a*s[t+2][1])/6],o[3]=[s[t+1][0],s[t+1][1]],n.push(o[1],o[2],o[3])}}return n}function N(t,e){return Math.pow(t[0]-e[0],2)+Math.pow(t[1]-e[1],2)}function B(t,e,s){const n=N(e,s);if(0===n)return N(t,e);let o=((t[0]-e[0])*(s[0]-e[0])+(t[1]-e[1])*(s[1]-e[1]))/n;return o=Math.max(0,Math.min(1,o)),N(t,J(e,s,o))}function J(t,e,s){return[t[0]+(e[0]-t[0])*s,t[1]+(e[1]-t[1])*s]}function K(t,e,s,n){const o=n||[];if(function(t,e){const s=t[e+0],n=t[e+1],o=t[e+2],a=t[e+3];let h=3*n[0]-2*s[0]-a[0];h*=h;let r=3*n[1]-2*s[1]-a[1];r*=r;let i=3*o[0]-2*a[0]-s[0];i*=i;let c=3*o[1]-2*a[1]-s[1];return c*=c,h<i&&(h=i),r<c&&(r=c),h+r}(t,e)<s){const s=t[e+0];if(o.length){(a=o[o.length-1],h=s,Math.sqrt(N(a,h)))>1&&o.push(s)}else o.push(s);o.push(t[e+3])}else{const n=.5,a=t[e+0],h=t[e+1],r=t[e+2],i=t[e+3],c=J(a,h,n),l=J(h,r,n),u=J(r,i,n),p=J(c,l,n),f=J(l,u,n),d=J(p,f,n);K([a,c,p,d],0,s,o),K([d,f,u,i],0,s,o)}var a,h;return o}function U(t,e){return X(t,0,t.length,e)}function X(t,e,s,n,o){const a=o||[],h=t[e],r=t[s-1];let i=0,c=1;for(let n=e+1;n<s-1;++n){const e=B(t[n],h,r);e>i&&(i=e,c=n)}return Math.sqrt(i)>n?(X(t,e,c+1,n,a),X(t,c,s,n,a)):(a.length||a.push(h),a.push(r)),a}function Y(t,e=.15,s){const n=[],o=(t.length-1)/3;for(let s=0;s<o;s++){K(t,3*s,e,n)}return s&&s>0?X(n,0,n.length,s):n}const tt="none";class et{constructor(t){this.defaultOptions={maxRandomnessOffset:2,roughness:1,bowing:1,stroke:"#000",strokeWidth:1,curveTightness:0,curveFitting:.95,curveStepCount:9,fillStyle:"hachure",fillWeight:-1,hachureAngle:-41,hachureGap:-1,dashOffset:-1,dashGap:-1,zigzagOffset:-1,seed:0,disableMultiStroke:!1,disableMultiStrokeFill:!1,preserveVertices:!1,fillShapeRoughnessGain:.8},this.config=t||{},this.config.options&&(this.defaultOptions=this._o(this.config.options))}static newSeed(){return Math.floor(Math.random()*2**31)}_o(t){return t?Object.assign({},this.defaultOptions,t):this.defaultOptions}_d(t,e,s){return{shape:t,sets:e||[],options:s||this.defaultOptions}}line(t,e,s,n,o){const a=this._o(o);return this._d("line",[v(t,e,s,n,a)],a)}rectangle(t,e,s,n,o){const a=this._o(o),h=[],r=O(t,e,s,n,a);if(a.fill){const o=[[t,e],[t+s,e],[t+s,e+n],[t,e+n]];"solid"===a.fillStyle?h.push(I([o],a)):h.push(C([o],a))}return a.stroke!==tt&&h.push(r),this._d("rectangle",h,a)}ellipse(t,e,s,n,o){const a=this._o(o),h=[],r=T(s,n,a),i=D(t,e,a,r);if(a.fill)if("solid"===a.fillStyle){const s=D(t,e,a,r).opset;s.type="fillPath",h.push(s)}else h.push(C([i.estimatedPoints],a));return a.stroke!==tt&&h.push(i.opset),this._d("ellipse",h,a)}circle(t,e,s,n){const o=this.ellipse(t,e,s,s,n);return o.shape="circle",o}linearPath(t,e){const s=this._o(e);return this._d("linearPath",[S(t,!1,s)],s)}arc(t,e,s,n,o,a,h=!1,r){const i=this._o(r),c=[],l=A(t,e,s,n,o,a,h,!0,i);if(h&&i.fill)if("solid"===i.fillStyle){const h=Object.assign({},i);h.disableMultiStroke=!0;const r=A(t,e,s,n,o,a,!0,!1,h);r.type="fillPath",c.push(r)}else c.push(function(t,e,s,n,o,a,h){const r=t,i=e;let c=Math.abs(s/2),l=Math.abs(n/2);c+=G(.01*c,h),l+=G(.01*l,h);let u=o,p=a;for(;u<0;)u+=2*Math.PI,p+=2*Math.PI;p-u>2*Math.PI&&(u=0,p=2*Math.PI);const f=(p-u)/h.curveStepCount,d=[];for(let t=u;t<=p;t+=f)d.push([r+c*Math.cos(t),i+l*Math.sin(t)]);return d.push([r+c*Math.cos(p),i+l*Math.sin(p)]),d.push([r,i]),C([d],h)}(t,e,s,n,o,a,i));return i.stroke!==tt&&c.push(l),this._d("arc",c,i)}curve(t,e){const s=this._o(e),n=[],o=L(t,s);if(s.fill&&s.fill!==tt)if("solid"===s.fillStyle){const e=L(t,Object.assign(Object.assign({},s),{disableMultiStroke:!0,roughness:s.roughness?s.roughness+s.fillShapeRoughnessGain:0}));n.push({type:"fillPath",ops:this._mergedShape(e.ops)})}else{const e=[],o=t;if(o.length){const t="number"==typeof o[0][0]?[o]:o;for(const n of t)n.length<3?e.push(...n):3===n.length?e.push(...Y(H([n[0],n[0],n[1],n[2]]),10,(1+s.roughness)/2)):e.push(...Y(H(n),10,(1+s.roughness)/2))}e.length&&n.push(C([e],s))}return s.stroke!==tt&&n.push(o),this._d("curve",n,s)}polygon(t,e){const s=this._o(e),n=[],o=S(t,!0,s);return s.fill&&("solid"===s.fillStyle?n.push(I([t],s)):n.push(C([t],s))),s.stroke!==tt&&n.push(o),this._d("polygon",n,s)}path(t,e){const s=this._o(e),n=[];if(!t)return this._d("path",n,s);t=(t||"").replace(/\n/g," ").replace(/(-\s)/g,"-").replace("/(ss)/g"," ");const o=s.fill&&"transparent"!==s.fill&&s.fill!==tt,a=s.stroke!==tt,h=!!(s.simplification&&s.simplification<1),r=function(t,e,s){const n=m(y(b(t))),o=[];let a=[],h=[0,0],r=[];const i=()=>{r.length>=4&&a.push(...Y(r,e)),r=[]},c=()=>{i(),a.length&&(o.push(a),a=[])};for(const{key:t,data:e}of n)switch(t){case"M":c(),h=[e[0],e[1]],a.push(h);break;case"L":i(),a.push([e[0],e[1]]);break;case"C":if(!r.length){const t=a.length?a[a.length-1]:h;r.push([t[0],t[1]])}r.push([e[0],e[1]]),r.push([e[2],e[3]]),r.push([e[4],e[5]]);break;case"Z":i(),a.push([h[0],h[1]])}if(c(),!s)return o;const l=[];for(const t of o){const e=U(t,s);e.length&&l.push(e)}return l}(t,1,h?4-4*(s.simplification||1):(1+s.roughness)/2),i=_(t,s);if(o)if("solid"===s.fillStyle)if(1===r.length){const e=_(t,Object.assign(Object.assign({},s),{disableMultiStroke:!0,roughness:s.roughness?s.roughness+s.fillShapeRoughnessGain:0}));n.push({type:"fillPath",ops:this._mergedShape(e.ops)})}else n.push(I(r,s));else n.push(C(r,s));return a&&(h?r.forEach((t=>{n.push(S(t,!1,s))})):n.push(i)),this._d("path",n,s)}opsToPath(t,e){let s="";for(const n of t.ops){const t="number"==typeof e&&e>=0?n.data.map((t=>+t.toFixed(e))):n.data;switch(n.op){case"move":s+=`M${t[0]} ${t[1]} `;break;case"bcurveTo":s+=`C${t[0]} ${t[1]}, ${t[2]} ${t[3]}, ${t[4]} ${t[5]} `;break;case"lineTo":s+=`L${t[0]} ${t[1]} `}}return s.trim()}toPaths(t){const e=t.sets||[],s=t.options||this.defaultOptions,n=[];for(const t of e){let e=null;switch(t.type){case"path":e={d:this.opsToPath(t),stroke:s.stroke,strokeWidth:s.strokeWidth,fill:tt};break;case"fillPath":e={d:this.opsToPath(t),stroke:tt,strokeWidth:0,fill:s.fill||tt};break;case"fillSketch":e=this.fillSketch(t,s)}e&&n.push(e)}return n}fillSketch(t,e){let s=e.fillWeight;return s<0&&(s=e.strokeWidth/2),{d:this.opsToPath(t),stroke:e.fill||tt,strokeWidth:s,fill:tt}}_mergedShape(t){return t.filter(((t,e)=>0===e||"move"!==t.op))}}class st{constructor(t,e){this.canvas=t,this.ctx=this.canvas.getContext("2d"),this.gen=new et(e)}draw(t){const e=t.sets||[],s=t.options||this.getDefaultOptions(),n=this.ctx,o=t.options.fixedDecimalPlaceDigits;for(const a of e)switch(a.type){case"path":n.save(),n.strokeStyle="none"===s.stroke?"transparent":s.stroke,n.lineWidth=s.strokeWidth,s.strokeLineDash&&n.setLineDash(s.strokeLineDash),s.strokeLineDashOffset&&(n.lineDashOffset=s.strokeLineDashOffset),this._drawToContext(n,a,o),n.restore();break;case"fillPath":{n.save(),n.fillStyle=s.fill||"";const e="curve"===t.shape||"polygon"===t.shape||"path"===t.shape?"evenodd":"nonzero";this._drawToContext(n,a,o,e),n.restore();break}case"fillSketch":this.fillSketch(n,a,s)}}fillSketch(t,e,s){let n=s.fillWeight;n<0&&(n=s.strokeWidth/2),t.save(),s.fillLineDash&&t.setLineDash(s.fillLineDash),s.fillLineDashOffset&&(t.lineDashOffset=s.fillLineDashOffset),t.strokeStyle=s.fill||"",t.lineWidth=n,this._drawToContext(t,e,s.fixedDecimalPlaceDigits),t.restore()}_drawToContext(t,e,s,n="nonzero"){t.beginPath();for(const n of e.ops){const e="number"==typeof s&&s>=0?n.data.map((t=>+t.toFixed(s))):n.data;switch(n.op){case"move":t.moveTo(e[0],e[1]);break;case"bcurveTo":t.bezierCurveTo(e[0],e[1],e[2],e[3],e[4],e[5]);break;case"lineTo":t.lineTo(e[0],e[1])}}"fillPath"===e.type?t.fill(n):t.stroke()}get generator(){return this.gen}getDefaultOptions(){return this.gen.defaultOptions}line(t,e,s,n,o){const a=this.gen.line(t,e,s,n,o);return this.draw(a),a}rectangle(t,e,s,n,o){const a=this.gen.rectangle(t,e,s,n,o);return this.draw(a),a}ellipse(t,e,s,n,o){const a=this.gen.ellipse(t,e,s,n,o);return this.draw(a),a}circle(t,e,s,n){const o=this.gen.circle(t,e,s,n);return this.draw(o),o}linearPath(t,e){const s=this.gen.linearPath(t,e);return this.draw(s),s}polygon(t,e){const s=this.gen.polygon(t,e);return this.draw(s),s}arc(t,e,s,n,o,a,h=!1,r){const i=this.gen.arc(t,e,s,n,o,a,h,r);return this.draw(i),i}curve(t,e){const s=this.gen.curve(t,e);return this.draw(s),s}path(t,e){const s=this.gen.path(t,e);return this.draw(s),s}}const nt="http://www.w3.org/2000/svg";class ot{constructor(t,e){this.svg=t,this.gen=new et(e)}draw(t){const e=t.sets||[],s=t.options||this.getDefaultOptions(),n=this.svg.ownerDocument||window.document,o=n.createElementNS(nt,"g"),a=t.options.fixedDecimalPlaceDigits;for(const h of e){let e=null;switch(h.type){case"path":e=n.createElementNS(nt,"path"),e.setAttribute("d",this.opsToPath(h,a)),e.setAttribute("stroke",s.stroke),e.setAttribute("stroke-width",s.strokeWidth+""),e.setAttribute("fill","none"),s.strokeLineDash&&e.setAttribute("stroke-dasharray",s.strokeLineDash.join(" ").trim()),s.strokeLineDashOffset&&e.setAttribute("stroke-dashoffset",`${s.strokeLineDashOffset}`);break;case"fillPath":e=n.createElementNS(nt,"path"),e.setAttribute("d",this.opsToPath(h,a)),e.setAttribute("stroke","none"),e.setAttribute("stroke-width","0"),e.setAttribute("fill",s.fill||""),"curve"!==t.shape&&"polygon"!==t.shape||e.setAttribute("fill-rule","evenodd");break;case"fillSketch":e=this.fillSketch(n,h,s)}e&&o.appendChild(e)}return o}fillSketch(t,e,s){let n=s.fillWeight;n<0&&(n=s.strokeWidth/2);const o=t.createElementNS(nt,"path");return o.setAttribute("d",this.opsToPath(e,s.fixedDecimalPlaceDigits)),o.setAttribute("stroke",s.fill||""),o.setAttribute("stroke-width",n+""),o.setAttribute("fill","none"),s.fillLineDash&&o.setAttribute("stroke-dasharray",s.fillLineDash.join(" ").trim()),s.fillLineDashOffset&&o.setAttribute("stroke-dashoffset",`${s.fillLineDashOffset}`),o}get generator(){return this.gen}getDefaultOptions(){return this.gen.defaultOptions}opsToPath(t,e){return this.gen.opsToPath(t,e)}line(t,e,s,n,o){const a=this.gen.line(t,e,s,n,o);return this.draw(a)}rectangle(t,e,s,n,o){const a=this.gen.rectangle(t,e,s,n,o);return this.draw(a)}ellipse(t,e,s,n,o){const a=this.gen.ellipse(t,e,s,n,o);return this.draw(a)}circle(t,e,s,n){const o=this.gen.circle(t,e,s,n);return this.draw(o)}linearPath(t,e){const s=this.gen.linearPath(t,e);return this.draw(s)}polygon(t,e){const s=this.gen.polygon(t,e);return this.draw(s)}arc(t,e,s,n,o,a,h=!1,r){const i=this.gen.arc(t,e,s,n,o,a,h,r);return this.draw(i)}curve(t,e){const s=this.gen.curve(t,e);return this.draw(s)}path(t,e){const s=this.gen.path(t,e);return this.draw(s)}}return{canvas:(t,e)=>new st(t,e),svg:(t,e)=>new ot(t,e),generator:t=>new et(t),newSeed:()=>et.newSeed()}}();
+
+</script>
+<script>
+/* Rough.js 4.6.6 (MIT, https://roughjs.com) — inlined UMD build, 27.8 kB, no CDN */
+(function(){
+'use strict';
+// ============ Rough.js Live-Drawn Medical Whiteboard Engine ============
+// Open-source Rough.js hand-drawn arrows, arrowheads & underlines + clean English-primary
+// structured whiteboard boxes with concise Arabic cues & 60fps audio-synced word-by-word writing.
+
+const TONES = ['blue', 'teal', 'amber', 'rose', 'purple'];
+const TONE_HEX = {
+  blue: '#1d4ed8',
+  teal: '#0f766e',
+  amber: '#b45309',
+  rose: '#be123c',
+  purple: '#6d28d9',
+};
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const getTone = (t, i) => (TONES.includes(t) ? t : TONES[i % TONES.length]);
+const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
+
+function defaultRich(text) {
+  return esc(text).replace(/(&[a-z#0-9]+;)|([A-Za-z][^<&\u0600-\u06FF]*)/g, (m, ent, latin) => {
+    if (ent) return m;
+    const t = latin.replace(/[\s،,:؛.\-؟!]+$/, '');
+    return t ? `<bdi class="en">${t}</bdi>${latin.slice(t.length)}` : m;
+  });
+}
+
+// Wrap words in <span class="wb-w"> so setWhiteboardProgress can write them smoothly at 60fps.
+function splitWordsHTML(text, rich, plainLtr = false) {
+  const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  return words.map((w, i) => `<span class="wb-w" data-wi="${i}">${plainLtr ? esc(w) : rich(w)}</span>`).join(' ');
+}
+
+function boxAnchor(box, target) {
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const tx = target.left + target.width / 2;
+  const ty = target.top + target.height / 2;
+  const dx = tx - cx;
+  const dy = ty - cy;
+  if (Math.abs(dx) * box.height > Math.abs(dy) * box.width) {
+    return dx >= 0 ? { x: box.right, y: cy, side: 'right' } : { x: box.left, y: cy, side: 'left' };
+  }
+  return dy >= 0 ? { x: cx, y: box.bottom, side: 'bottom' } : { x: cx, y: box.top, side: 'top' };
+}
+
+function relRect(el, rootRect) {
+  const r = el.getBoundingClientRect();
+  return {
+    left: r.left - rootRect.left,
+    top: r.top - rootRect.top,
+    right: r.right - rootRect.left,
+    bottom: r.bottom - rootRect.top,
+    width: r.width,
+    height: r.height,
+  };
+}
+
+function buildCurve(a, b, layout) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (layout === 'branch_map') {
+    const midY = a.y + dy * 0.52;
+    return {
+      d: `M ${a.x} ${a.y} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`,
+      mx: (a.x + b.x) / 2,
+      my: midY,
+      angle: Math.PI / 2, // enters top vertically
+    };
+  }
+  if ((a.side === 'left' || a.side === 'right') && (b.side === 'left' || b.side === 'right') && Math.abs(dy) < 28) {
+    return {
+      d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`,
+      mx: (a.x + b.x) / 2,
+      my: (a.y + b.y) / 2,
+      angle: Math.atan2(dy, dx),
+    };
+  }
+  if ((a.side === 'top' || a.side === 'bottom') && (b.side === 'top' || b.side === 'bottom') && Math.abs(dx) < 28) {
+    return {
+      d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`,
+      mx: (a.x + b.x) / 2,
+      my: (a.y + b.y) / 2,
+      angle: Math.atan2(dy, dx),
+    };
+  }
+  const pull = Math.min(82, Math.max(36, Math.hypot(dx, dy) * 0.36));
+  const c1x = a.x + (a.side === 'right' ? pull : a.side === 'left' ? -pull : 0);
+  const c1y = a.y + (a.side === 'bottom' ? pull : a.side === 'top' ? -pull : 0);
+  const c2x = b.x + (b.side === 'right' ? pull : b.side === 'left' ? -pull : 0);
+  const c2y = b.y + (b.side === 'bottom' ? pull : b.side === 'top' ? -pull : 0);
+  const mx = 0.125 * a.x + 0.375 * c1x + 0.375 * c2x + 0.125 * b.x;
+  const my = 0.125 * a.y + 0.375 * c1y + 0.375 * c2y + 0.125 * b.y;
+  const angle = Math.atan2(b.y - c2y, b.x - c2x);
+  return { d: `M ${a.x} ${a.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.x} ${b.y}`, mx, my, angle };
+}
+
+function renderHighlighterHTML(hl, rich, small = false) {
+  if (!hl || !String(hl).trim()) return '';
+  const sm = small ? ' sm' : '';
+  if (!hasArabic(hl)) {
+    return `<span class="wb-hl${sm}" dir="ltr"><span>${esc(hl)}</span></span>`;
+  }
+  return `<span class="wb-hl auto${sm}"><span>${rich(hl)}</span></span>`;
+}
+
+// ---------- 4 Organized Whiteboard Layouts ----------
+function stepBlockHTML(s, i, rich) {
+  const tone = getTone(s.tone, i);
+  const term = s.term || s.title || '';
+  const enNote = (s.enNote || '').trim();
+  const arText = (s.arabic || s.subtitle || '').trim();
+  const primaryText = enNote || arText;
+  const primaryIsLtr = Boolean(enNote) || !hasArabic(primaryText);
+  const showCue = Boolean(enNote && arText && arText !== enNote);
+  const hl = (s.highlight || '').trim();
+
+  return `
+    <div class="wb-item tone-${tone}" data-step="${i}" role="button" tabindex="0">
+      <div class="wb-item-head" dir="ltr">
+        <span class="wb-circle">${i + 1}</span>
+        ${term ? `<span class="wb-term">${hasArabic(term) ? rich(term) : esc(term)}</span>` : ''}
+      </div>
+      <div class="${primaryIsLtr ? 'wb-en-note' : 'wb-arabic auto'}" dir="${primaryIsLtr ? 'ltr' : 'rtl'}" data-write="1">${splitWordsHTML(primaryText, rich, primaryIsLtr)}<span class="wb-pen" aria-hidden="true"></span></div>
+      ${showCue ? `<div class="wb-ar-cue" dir="rtl">${rich(arText)}</div>` : ''}
+      ${hl ? `<div class="wb-hl-wrap">${renderHighlighterHTML(hl, rich, false)}</div>` : ''}
+    </div>`;
+}
+
+function renderStepsLayout(steps, rich) {
+  // Structured vertical whiteboard steps with Rough.js vertical arrows
+  return `<div class="wb-steps-col">
+    ${steps.map((s, i) => `
+      ${i > 0 ? `
+        <div class="wb-v-arrow tone-${getTone(s.tone, i)}" data-arrow-step="${i}" data-tone="${getTone(s.tone, i)}">
+          <svg class="wb-v-svg" viewBox="0 0 28 24" width="28" height="24" aria-hidden="true"></svg>
+          ${s.connector ? `<span class="wb-conn-pill" dir="${hasArabic(s.connector) ? 'rtl' : 'ltr'}">${esc(s.connector)}</span>` : ''}
+        </div>` : ''}
+      ${stepBlockHTML(s, i, rich)}
+    `).join('')}
+  </div>`;
+}
+
+function renderPathwayLayout(steps, rich) {
+  const cols = steps.length <= 3 ? steps.length : steps.length === 4 ? 2 : 3;
+  return `<div class="wb-pathway" dir="ltr" style="--cols:${Math.max(cols, 1)}">
+    ${steps.map((s, i) => stepBlockHTML(s, i, rich)).join('')}
+  </div>`;
+}
+
+function renderBranchLayout(card, steps, rich) {
+  const rootTitle = card.rootLabel?.trim() || card.titleEn || card.title || '';
+  const rootSub = card.rootSub?.trim() || (card.title && card.title !== rootTitle ? card.title : '');
+  const cols = Math.min(Math.max(steps.length, 1), 3);
+  return `<div class="wb-branch">
+    <div class="wb-root" data-root="1">
+      <div class="wb-root-t" dir="${hasArabic(rootTitle) ? 'rtl' : 'ltr'}">${hasArabic(rootTitle) ? rich(rootTitle) : esc(rootTitle)}</div>
+      ${rootSub ? `<div class="wb-root-s" dir="${hasArabic(rootSub) ? 'rtl' : 'ltr'}">${hasArabic(rootSub) ? rich(rootSub) : esc(rootSub)}</div>` : ''}
+    </div>
+    <div class="wb-branch-grid" dir="ltr" style="--cols:${cols}">
+      ${steps.map((s, i) => stepBlockHTML(s, i, rich)).join('')}
+    </div>
+  </div>`;
+}
+
+function renderCompareLayout(card, steps, rich) {
+  const lt = card.leftTitle?.trim() || 'Type A';
+  const rt = card.rightTitle?.trim() || 'Type B';
+  return `<div class="wb-cmp" dir="ltr">
+    <div class="wb-cmp-head">
+      <div class="wb-cmp-h left" dir="${hasArabic(lt) ? 'rtl' : 'ltr'}">${hasArabic(lt) ? rich(lt) : esc(lt)}</div>
+      <div class="wb-cmp-mid-h">Comparison</div>
+      <div class="wb-cmp-h right" dir="${hasArabic(rt) ? 'rtl' : 'ltr'}">${hasArabic(rt) ? rich(rt) : esc(rt)}</div>
+    </div>
+    <svg class="wb-cmp-line-svg" viewBox="0 0 600 8" preserveAspectRatio="none" aria-hidden="true"></svg>
+    ${steps.map((s, i) => {
+      const tone = getTone(s.tone, i);
+      const label = s.term || s.connector || `${i + 1}`;
+      const leftTxt = (s.leftText || s.enNote || s.arabic || '').trim();
+      const rightTxt = (s.rightText || '').trim();
+      const leftLtr = !hasArabic(leftTxt);
+      const rightLtr = !hasArabic(rightTxt);
+      return `<div class="wb-cmp-row tone-${tone}" data-step="${i}" role="button" tabindex="0">
+        <div class="wb-cmp-cell left" dir="${leftLtr ? 'ltr' : 'rtl'}" data-write="1"><div class="wb-cmp-txt">${splitWordsHTML(leftTxt, rich, leftLtr)}<span class="wb-pen" aria-hidden="true"></span></div></div>
+        <div class="wb-cmp-mid">
+          <span class="wb-conn-pill" dir="${hasArabic(label) ? 'rtl' : 'ltr'}">${esc(label)}</span>
+          ${renderHighlighterHTML(s.highlight, rich, true)}
+        </div>
+        <div class="wb-cmp-cell right" dir="${rightLtr ? 'ltr' : 'rtl'}" data-write="1"><div class="wb-cmp-txt">${splitWordsHTML(rightTxt, rich, rightLtr)}</div></div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function prepRoughPaths(gEl) {
+  gEl.querySelectorAll('path').forEach((p) => {
+    try {
+      const len = p.getTotalLength();
+      p.dataset.len = String(len);
+      p.style.strokeDasharray = `${len}`;
+    } catch { /* ignore */ }
+  });
+}
+
+function drawRoughStaticElements(board) {
+  // 1. Hand-drawn Rough.js title underline
+  const uSvg = board.querySelector('.wb-underline-svg');
+  if (uSvg) {
+    uSvg.innerHTML = '';
+    const rc = rough.svg(uSvg);
+    const line = rc.line(4, 6, 314, 6, {
+      stroke: 'currentColor',
+      strokeWidth: 3.1,
+      roughness: 1.05,
+      bowing: 1.1,
+      seed: 17,
+    });
+    line.classList.add('wb-underline-g');
+    prepRoughPaths(line);
+    uSvg.appendChild(line);
+  }
+
+  // 2. Hand-drawn Rough.js vertical arrows for whiteboard_steps
+  board.querySelectorAll('.wb-v-arrow').forEach((wrap, idx) => {
+    const vSvg = wrap.querySelector('.wb-v-svg');
+    if (!vSvg) return;
+    vSvg.innerHTML = '';
+    const rc = rough.svg(vSvg);
+    const tone = wrap.dataset.tone || 'blue';
+    const stroke = TONE_HEX[tone] || TONE_HEX.blue;
+    const opts = { stroke, strokeWidth: 2.3, roughness: 0.75, bowing: 0.6, seed: 30 + idx };
+    vSvg.appendChild(rc.line(14, 1, 14, 20, opts));
+    vSvg.appendChild(rc.linearPath([[8, 14], [14, 22], [20, 14]], { ...opts, roughness: 0.55 }));
+  });
+
+  // 3. Hand-drawn Rough.js divider line in split_compare
+  const cSvg = board.querySelector('.wb-cmp-line-svg');
+  if (cSvg) {
+    cSvg.innerHTML = '';
+    const rc = rough.svg(cSvg);
+    cSvg.appendChild(rc.line(4, 4, 596, 4, {
+      stroke: '#94a3b8',
+      strokeWidth: 1.8,
+      roughness: 0.85,
+      bowing: 0.7,
+      seed: 42,
+    }));
+  }
+}
+
+function drawSvgArrows(canvas) {
+  const layout = canvas.dataset.layout;
+  if (layout !== 'pathway' && layout !== 'branch_map') return;
+  const svg = canvas.querySelector('.wb-svg-arrows');
+  const labelLayer = canvas.querySelector('.wb-svg-labels');
+  if (!svg || !labelLayer) return;
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const isCompact = window.innerWidth <= 680;
+  svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+  svg.setAttribute('width', rect.width);
+  svg.setAttribute('height', rect.height);
+  svg.innerHTML = '';
+
+  const rc = rough.svg(svg);
+  const nodes = [...canvas.querySelectorAll('.wb-item')].sort((a, b) => Number(a.dataset.step) - Number(b.dataset.step));
+  const rootEl = canvas.querySelector('.wb-root');
+  const steps = canvas._stepsData || [];
+
+  const conns = [];
+  if (layout === 'branch_map' && rootEl) {
+    nodes.forEach((n, i) => conns.push({
+      from: rootEl, to: n, target: i,
+      label: steps[i]?.connector || '',
+      tone: getTone(steps[i]?.tone, i),
+    }));
+  } else if (layout === 'pathway') {
+    for (let i = 1; i < nodes.length; i++) {
+      conns.push({
+        from: nodes[i - 1], to: nodes[i], target: i,
+        label: steps[i]?.connector || '',
+        tone: getTone(steps[i]?.tone, i),
+      });
+    }
+  }
+
+  let labelsHtml = '';
+  conns.forEach((c, ci) => {
+    const rA = relRect(c.from, rect);
+    const rB = relRect(c.to, rect);
+    let a, b;
+    if (layout === 'branch_map') {
+      a = { x: rA.left + rA.width / 2, y: rA.bottom + 2, side: 'bottom' };
+      b = { x: rB.left + rB.width / 2, y: rB.top - 5, side: 'top' };
+    } else {
+      a = boxAnchor(rA, rB);
+      b = boxAnchor(rB, rA);
+      const pad = 6;
+      if (b.side === 'left') b.x -= pad;
+      else if (b.side === 'right') b.x += pad;
+      else if (b.side === 'top') b.y -= pad;
+      else if (b.side === 'bottom') b.y += pad;
+    }
+
+    const { d, mx, my, angle } = buildCurve(a, b, layout);
+    const stroke = TONE_HEX[c.tone] || TONE_HEX.blue;
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', `wb-arrow-g tone-${c.tone}`);
+    g.dataset.arrowStep = String(c.target);
+
+    const shaft = rc.path(d, {
+      stroke,
+      strokeWidth: 2.5,
+      roughness: 0.85,
+      bowing: 0.75,
+      seed: 100 + ci * 7,
+    });
+    g.appendChild(shaft);
+
+    // Crisp hand-drawn Rough.js V-arrowhead at tip b
+    const headLen = 11;
+    const spread = 0.48;
+    const hx1 = b.x - headLen * Math.cos(angle - spread);
+    const hy1 = b.y - headLen * Math.sin(angle - spread);
+    const hx2 = b.x - headLen * Math.cos(angle + spread);
+    const hy2 = b.y - headLen * Math.sin(angle + spread);
+    const head = rc.linearPath([[hx1, hy1], [b.x, b.y], [hx2, hy2]], {
+      stroke,
+      strokeWidth: 2.5,
+      roughness: 0.55,
+      bowing: 0.4,
+      seed: 200 + ci * 7,
+    });
+    g.appendChild(head);
+
+    prepRoughPaths(g);
+    svg.appendChild(g);
+
+    if (c.label && c.label.trim() && !isCompact) {
+      const labelY = Math.abs(b.y - a.y) < 28 ? my - 16 : my;
+      const dir = hasArabic(c.label) ? 'rtl' : 'ltr';
+      labelsHtml += `<div class="wb-svg-pill tone-${c.tone}" dir="${dir}" data-arrow-step="${c.target}" style="left:${mx}px;top:${labelY}px">${esc(c.label)}</div>`;
+    }
+  });
+
+  labelLayer.innerHTML = labelsHtml;
+}
+
+const resizeObservers = new WeakMap();
+
+function renderWhiteboard(container, card, options = {}) {
+  if (!container || !card) return;
+  const rich = options.rich || defaultRich;
+  const mode = options.mode || 'full'; // 'live' or 'full'
+  const layout = ['whiteboard_steps', 'pathway', 'split_compare', 'branch_map'].includes(card.layout)
+    ? card.layout
+    : 'whiteboard_steps';
+  const steps = Array.isArray(card.steps) ? card.steps : [];
+  const uid = 'wb' + Math.random().toString(36).slice(2, 8);
+
+  let bodyHtml = '';
+  if (layout === 'whiteboard_steps') bodyHtml = renderStepsLayout(steps, rich);
+  else if (layout === 'pathway') bodyHtml = renderPathwayLayout(steps, rich);
+  else if (layout === 'branch_map') bodyHtml = renderBranchLayout(card, steps, rich);
+  else bodyHtml = renderCompareLayout(card, steps, rich);
+
+  const mainTitle = (card.titleEn || card.title || '').trim();
+  const subTitle = card.title && card.title !== mainTitle ? card.title : '';
+  const mainIsLtr = !hasArabic(mainTitle);
+
+  container.innerHTML = `
+    <div class="wb-board mode-${mode}" data-layout="${layout}" data-uid="${uid}">
+      <div class="wb-head" dir="${mainIsLtr ? 'ltr' : 'rtl'}">
+        <div class="wb-head-row">
+          <div class="wb-head-title">${mainIsLtr ? esc(mainTitle) : rich(mainTitle)}</div>
+          ${subTitle ? `<span class="wb-head-sub" dir="rtl">${rich(subTitle)}</span>` : ''}
+        </div>
+        <svg class="wb-underline-svg" viewBox="0 0 320 12" preserveAspectRatio="none" aria-hidden="true"></svg>
+      </div>
+      <div class="wb-canvas" data-layout="${layout}" data-uid="${uid}">
+        <svg class="wb-svg-arrows" aria-hidden="true"></svg>
+        <div class="wb-svg-labels" aria-hidden="true"></div>
+        <div class="wb-body">${bodyHtml}</div>
+      </div>
+    </div>`;
+
+  const board = container.querySelector('.wb-board');
+  board._stepsData = steps;
+  board._state = { activeStep: mode === 'full' ? steps.length : -1, ratio: 1 };
+
+  drawRoughStaticElements(board);
+
+  board.querySelectorAll('[data-step]').forEach((el) => {
+    const idx = Number(el.dataset.step);
+    const go = () => options.onStepClick && options.onStepClick(idx);
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+
+  const prevObs = resizeObservers.get(container);
+  if (prevObs) prevObs.disconnect();
+
+  const canvas = board.querySelector('.wb-canvas');
+  canvas._stepsData = steps;
+  requestAnimationFrame(() => {
+    drawSvgArrows(canvas);
+    setWhiteboardProgress(container, board._state.activeStep, board._state.ratio, { mode });
+  });
+
+  const obs = new ResizeObserver(() => {
+    requestAnimationFrame(() => {
+      drawSvgArrows(canvas);
+      setWhiteboardProgress(container, board._state.activeStep, board._state.ratio);
+    });
+  });
+  obs.observe(canvas);
+  resizeObservers.set(container, obs);
+}
+
+// Smoothly reveal a step's Rough.js arrow (0–0.22), block, English words (0.14–0.84), Arabic cue (0.45+), and highlighter (0.76+)
+function setWhiteboardProgress(container, activeStep, ratio = 1, options = {}) {
+  const board = container?.querySelector('.wb-board');
+  if (!board) return;
+  const mode = options.mode || (board.classList.contains('mode-full') ? 'full' : 'live');
+  board.classList.toggle('mode-full', mode === 'full');
+  board.classList.toggle('mode-live', mode === 'live');
+  const r = Math.max(0, Math.min(1, ratio));
+  board._state = { activeStep, ratio: r };
+
+  // Rough.js title underline draw during intro (-1) or full after
+  board.querySelectorAll('.wb-underline-g path').forEach((p) => {
+    const len = Number(p.dataset.len || 0);
+    if (!len) return;
+    const prog = mode === 'full' || activeStep > -1 ? 1 : r;
+    p.style.strokeDashoffset = `${len * (1 - prog)}`;
+  });
+
+  const root = board.querySelector('.wb-root');
+  if (root) {
+    const showRoot = mode === 'full' || activeStep >= -1;
+    root.classList.toggle('is-visible', showRoot);
+    root.classList.toggle('is-active', activeStep === -1);
+  }
+
+  // Step blocks, words, Arabic cue & highlighter
+  board.querySelectorAll('[data-step]').forEach((el) => {
+    const idx = Number(el.dataset.step);
+    const isPast = mode === 'full' || activeStep > idx;
+    const isCur = activeStep === idx;
+
+    el.classList.toggle('is-visible', isPast || isCur);
+    el.classList.toggle('is-active', isCur);
+    el.classList.toggle('is-done', isPast && !isCur);
+
+    const words = el.querySelectorAll('.wb-w');
+    const pen = el.querySelector('.wb-pen');
+    const cue = el.querySelector('.wb-ar-cue');
+    const hls = el.querySelectorAll('.wb-hl');
+
+    if (isPast && !isCur) {
+      words.forEach((w) => w.classList.add('shown'));
+      if (pen) pen.classList.remove('active');
+      if (cue) cue.classList.add('shown');
+      hls.forEach((h) => h.classList.add('lit'));
+    } else if (isCur) {
+      const wp = Math.max(0, Math.min(1, (r - 0.14) / 0.70));
+      const shownCount = Math.ceil(wp * words.length);
+      let lastShown = null;
+      words.forEach((w, wi) => {
+        const show = wi < shownCount;
+        w.classList.toggle('shown', show);
+        if (show) lastShown = w;
+      });
+      if (pen) {
+        pen.classList.toggle('active', r >= 0.10 && r < 0.92);
+        if (lastShown && lastShown.nextSibling !== pen) {
+          lastShown.after(pen);
+        }
+      }
+      if (cue) cue.classList.toggle('shown', r >= 0.45);
+      hls.forEach((h) => h.classList.toggle('lit', r >= 0.76));
+    } else {
+      words.forEach((w) => w.classList.remove('shown'));
+      if (pen) pen.classList.remove('active');
+      if (cue) cue.classList.remove('shown');
+      hls.forEach((h) => h.classList.remove('lit'));
+    }
+  });
+
+  // Rough.js SVG pathway/branch arrow groups
+  board.querySelectorAll('g.wb-arrow-g').forEach((g) => {
+    const target = Number(g.dataset.arrowStep);
+    const isPast = mode === 'full' || activeStep > target;
+    const isCur = activeStep === target;
+    g.classList.toggle('is-active', isCur);
+    g.querySelectorAll('path').forEach((p) => {
+      const len = Number(p.dataset.len || 0);
+      if (isPast) {
+        p.style.strokeDashoffset = '0';
+        p.style.opacity = '0.9';
+      } else if (isCur) {
+        const ap = Math.max(0, Math.min(1, r / 0.24));
+        p.style.strokeDashoffset = `${len * (1 - ap)}`;
+        p.style.opacity = '1';
+      } else {
+        p.style.strokeDashoffset = `${len}`;
+        p.style.opacity = '0';
+      }
+    });
+  });
+
+  board.querySelectorAll('.wb-svg-pill, .wb-v-arrow').forEach((el) => {
+    const target = Number(el.dataset.arrowStep);
+    const isPast = mode === 'full' || activeStep > target;
+    const isCur = activeStep === target;
+    el.classList.toggle('is-visible', isPast || (isCur && r >= 0.04));
+    el.classList.toggle('is-active', isCur);
+  });
+}
+
+// Compat aliases
+const renderDiagram = renderWhiteboard;
+const updateDiagramStep = (container, activeStep, opts = {}) =>
+  setWhiteboardProgress(container, activeStep, 1, { mode: opts.revealAll ? 'full' : 'live' });
+window.WB={renderWhiteboard:renderWhiteboard,setWhiteboardProgress:setWhiteboardProgress,renderDiagram:renderDiagram,updateDiagramStep:updateDiagramStep};
+})();
+
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const API='https://generativelanguage.googleapis.com/v1beta/';
@@ -134,7 +853,19 @@ async function post(path,body,ms,extra={},signal){
 
 // ===== Schema + parsing =====
 const str={type:'string'};
-const SCHEMA={type:'object',required:['cards'],properties:{cards:{type:'array',items:{type:'object',required:['title','steps'],properties:{title:str,steps:{type:'array',items:{type:'object',required:['term','enNote','arabic','speech'],properties:{term:str,enNote:str,arabic:str,highlight:str,speech:str}}}}}}}};
+// الأشكال بتترسم بمكتبة Rough.js جوه المتصفح، والموديل بيرجّع بس المعنى:
+// layout (شكل السبورة) + connector (كلمة على السهم) + tone (لون القلم) — من غير أي إحداثيات.
+const LAYOUTS=['whiteboard_steps','pathway','branch_map','split_compare'];
+const TONES=['blue','teal','amber','rose','purple'];
+const SCHEMA={type:'object',required:['cards'],properties:{cards:{type:'array',items:{type:'object',required:['title','steps'],properties:{
+  title:str,titleEn:str,
+  layout:{type:'string',enum:LAYOUTS},
+  rootLabel:str,rootSub:str,leftTitle:str,rightTitle:str,
+  steps:{type:'array',items:{type:'object',required:['term','enNote','speech'],properties:{
+    term:str,enNote:str,arabic:str,highlight:str,speech:str,
+    connector:str,tone:{type:'string',enum:TONES},leftText:str,rightText:str
+  }}}
+}}}}};
 
 function repairJSON(s){
   const ci=s.indexOf('"cards"');
@@ -198,7 +929,24 @@ async function makeCards(data,n,note,prevContext){
       }
       userParts.push({text:prompt});
       const j=await post(`models/${m}:generateContent`,{
-        systemInstruction:{parts:[{text:'انت دكتور طب مصري ممتاز بيشرح على سبورة. اعتمد على المحاضرة بس، واقرا الرسومات بدقة، ولو حاجة مش واضحة ما تخمنهاش. غطي كل المفاهيم المهمة. كل سبورة 3-4 خطوات: term المصطلح بالإنجليزي، enNote سطر إنجليزي علمي 6-14 كلمة، arabic إشارة مصرية قصيرة، highlight معلومة الامتحان لو موجودة، speech شرح بالعامية المصرية 2-4 جمل فيه ليه وإزاي وربط بالخطوة اللي قبلها.'}]},
+        systemInstruction:{parts:[{text:`انت "المعيد" — دكتور طب مصري ممتاز واقف قدام سبورة بيضاء منظّمة، بتكتب عليها نقاط إنجليزي مرتّبة بأسهم، وبتشرح معناها بالصوت بالعامية المصرية. اعتمد على المحاضرة بس، واقرا الرسومات بدقة، ولو حاجة مش واضحة ما تخمنهاش. غطي كل المفاهيم المهمة.
+
+كل سبورة فيها layout واحد من الأربعة دول، ونوّع بينهم وما تكررش نفس الشكل في بوردتين ورا بعض:
+- "whiteboard_steps": خطوات متتالية عمودية بأرقام وأسهم نازلة (للتشريح والقواعد والتفاصيل).
+- "pathway": مسار أفقي 1 → 2 → 3 بأسهم (للفسيولوجي والميكانيزمات).
+- "split_compare": جدول مقارنة نصين — املأ leftTitle و rightTitle، وفي كل خطوة املأ leftText و rightText (5-12 كلمة لكل ناحية).
+- "branch_map": خريطة تشعّب — املأ rootLabel (الفكرة الرئيسية) و rootSub (سطر عربي قصير).
+
+كل خطوة فيها:
+- term: المصطلح بالإنجليزي.
+- enNote: سطر إنجليزي علمي منظّم 6-14 كلمة بيتكتب على السبورة.
+- arabic: إشارة مصرية قصيرة 3-7 كلمات تحت الإنجليزي.
+- highlight: معلومة الامتحان أو الرقم أو المعادلة (فاضي لو مفيش).
+- connector: كلمة واحدة على السهم (1-3 كلمات) زي triggers أو leads to أو branches into — ممنوع تكرر نفس الكلمة على سهمين في نفس السبورة.
+- tone: لون القلم — blue أساسيات، teal وظيفة أو تشريح طبيعي، amber تنظيم أو ملاحظة، rose مهم للامتحان أو خطير، purple تصنيف أو مقارنة.
+- speech: شرح بالعامية المصرية 2-4 جمل، فيه ليه وإزاي وربط بالخطوة اللي قبلها.
+
+السبورة 3-4 خطوات. سيب leftText و rightText فاضيين في كل الأشكال ما عدا split_compare.`}]},
         contents:[{role:'user',parts:userParts}],
         generationConfig:{responseMimeType:'application/json',responseJsonSchema:SCHEMA,mediaResolution:'MEDIA_RESOLUTION_MEDIUM',maxOutputTokens:32768,temperature:0.4}
       },240000,{},boardCtrl?.signal);
@@ -271,65 +1019,152 @@ function show(n,keep){
   i=n;s=0;lastKnownCount=cards.length;
   $('newbadge').hidden=true;
   $('title').textContent=`${i+1}/${cards.length} · ${cards[i].title}`;
-  $('steps').replaceChildren(...cards[i].steps.map((st,k)=>{
-    const d=document.createElement('div');d.className='step done';
-    for(const[c,v]of[['term',st.term],['en',st.enNote],['ar',st.arabic],['hl',st.highlight]]){
-      if(!v)continue;
-      const e=document.createElement('div');e.className=c;e.textContent=v;d.append(e);
-    }
-    d.onclick=()=>{stop();s=k;play()};
-    return d;
-  }));
+  const card=cards[i];
+  if(!LAYOUTS.includes(card.layout))card.layout=pickLayout(i,card);
+  if(card.layout==='split_compare'&&(!card.leftTitle||!card.rightTitle))card.layout='whiteboard_steps';
+  // أول ما تفتح السبورة بتظهر كاملة، ولما تدوس ▶ تترسم تاني خطوة خطوة مع الصوت
+  WB.renderWhiteboard($('steps'),card,{mode:'full',onStepClick:k=>{if(playing)stop();s=k;play()}});
   $('say').textContent='';
 }
 
-const mark=()=>[...$('steps').children].forEach((d,k)=>d.className='step'+(k===s?' on':k<s?' done':''));
+// لو الموديل ما رجّعش layout صالح، نختار شكل بالتناوب (ومن غير تكرار متتالي)
+function pickLayout(n,card){
+  const usable=['whiteboard_steps','pathway','branch_map'];
+  if(card&&card.leftTitle&&card.rightTitle)usable.push('split_compare');
+  const prev=cards[n-1]&&cards[n-1].layout;
+  let pick=usable[n%usable.length];
+  if(pick===prev)pick=usable[(n+1)%usable.length];
+  return pick;
+}
+
+const mark=(ratio=1)=>{const c=cards[i];if(!c||!c.steps)return;WB.setWhiteboardProgress($('steps'),s,ratio,{mode:'live'})};
 function stop(){
   run++;playing=false;
   try{audio.pause()}catch(e){}
+  try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
   const pb=$('play');if(pb)pb.textContent='▶ اشرح';
+}
+
+// ===== الأصوات =====
+// الافتراضي: صوت الجهاز (speechSynthesis) — مجاني، من غير نت، ومن غير أي طلب مدفوع.
+// Gemini TTS باقي كخيار مدفوع يتولّد للخطوة اللي بتتشغل بس.
+let voicesCache=[];
+function refreshVoices(){try{voicesCache=(window.speechSynthesis&&speechSynthesis.getVoices())||[]}catch(e){voicesCache=[]}}
+if('speechSynthesis' in window){try{speechSynthesis.onvoiceschanged=refreshVoices}catch(e){};refreshVoices()}
+function pickArabicVoice(){
+  refreshVoices();
+  const ar=voicesCache.filter(v=>/^ar([-_]|$)/i.test(v.lang||'')||/arabic|عربي|عربى/i.test(v.name||''));
+  return ar.find(v=>/^ar[-_]?eg/i.test(v.lang||''))||ar[0]||null;
+}
+
+// بيتكلم جملة واحدة، وبيبلّغ عن التقدّم: من أحداث الـboundary الحقيقية لو الموبايل بيبعتها،
+// ومعاها مؤقت تقديري عشان الكتابة على السبورة تتحرك حتى لو الصوت ما بعتش boundaries.
+function speakOnce(text,voice,onRatio){
+  return new Promise((ok,no)=>{
+    const u=new SpeechSynthesisUtterance(text);
+    // بعض المتصفحات بترفض voice مش مسجّل عندها — بنكمّل بالـlang بدل ما نرمي
+    try{if(voice)u.voice=voice}catch(e){}
+    u.lang=(voice&&voice.lang)||'ar-EG';
+    u.rate=1;u.pitch=1;
+    const words=Math.max(3,text.trim().split(/\s+/).length);
+    const est=Math.max(1600,words*400);
+    const t0=performance.now();let floor=0,raf=0,done=false;
+    const tick=()=>{if(done)return;const auto=Math.min(1,(performance.now()-t0)/est);onRatio(Math.max(floor,auto));raf=requestAnimationFrame(tick)};
+    u.onboundary=e=>{if(typeof e.charIndex==='number'&&e.charIndex>=0)floor=Math.max(floor,Math.min(1,e.charIndex/Math.max(1,text.length)))};
+    u.onend=()=>{done=true;cancelAnimationFrame(raf);onRatio(1);ok()};
+    u.onerror=e=>{done=true;cancelAnimationFrame(raf);const er=e&&e.error;if(er==='interrupted'||er==='canceled'){ok();return}no(new Error('صوت الجهاز: '+(er||'خطأ')))};
+    raf=requestAnimationFrame(tick);
+    try{speechSynthesis.speak(u)}catch(e){done=true;cancelAnimationFrame(raf);no(e)}
+  });
+}
+
+async function playStepsDevice(me,c,voice){
+  for(;s<c.steps.length;s++){
+    if(me!==run)return;
+    const st=c.steps[s];
+    const text=(st.speech||st.arabic||st.term||'').trim();
+    $('say').textContent=text;
+    await speakOnce(text,voice,r=>{if(me!==run)return;WB.setWhiteboardProgress($('steps'),s,r,{mode:'live'})});
+    if(me!==run)return;
+  }
+}
+
+async function playSlideDevice(me,c,voice){
+  const lens=c.steps.map(x=>(x.speech||x.arabic||x.term||'').length);
+  const sum=lens.reduce((a,b)=>a+b,0)||1;
+  const text=c.steps.map(x=>(x.speech||x.arabic||x.term||'')).join('\n\n');
+  $('say').textContent=text;
+  await speakOnce(text,voice,r=>{
+    if(me!==run)return;
+    let t=r*sum,k=0;
+    while(k<lens.length-1&&t>lens[k])t-=lens[k++];
+    s=k;
+    WB.setWhiteboardProgress($('steps'),k,lens[k]?Math.min(1,t/lens[k]):1,{mode:'live'});
+  });
+}
+
+async function playGemini(me,c){
+  const whole=$('mode').value==='slide';
+  const lens=c.steps.map(x=>(x.speech||'').length),sum=lens.reduce((a,b)=>a+b,0)||1;
+  for(;s<c.steps.length;s++){
+    if(me!==run)return;
+    const text=whole?c.steps.map(x=>x.speech||'').join('\n\n'):(c.steps[s].speech||c.steps[s].arabic||c.steps[s].term||'');
+    mark();
+    $('say').textContent='بيجهّز الصوت…';
+    const url=await tts(text);
+    if(me!==run)return;
+    if(!whole&&c.steps[s+1])tts(c.steps[s+1].speech||c.steps[s+1].arabic||'').catch(()=>{});
+    $('say').textContent=text;
+    audio.src=url;
+    try{audio.currentTime=0}catch(e){}
+    audio.ontimeupdate=()=>{
+      if(!audio.duration||!isFinite(audio.duration))return;
+      if(whole){
+        let t=(audio.currentTime/audio.duration)*sum,k=0;
+        while(k<lens.length-1&&t>lens[k])t-=lens[k++];
+        s=k;
+        WB.setWhiteboardProgress($('steps'),k,lens[k]?Math.min(1,t/lens[k]):1,{mode:'live'});
+      }else{
+        WB.setWhiteboardProgress($('steps'),s,Math.min(1,audio.currentTime/audio.duration),{mode:'live'});
+      }
+    };
+    await new Promise((ok,no)=>{
+      audio.onended=ok;
+      audio.onerror=()=>no(new Error('الصوت مشتغلش'));
+      audio.play().catch(e=>no(new Error('مقدرش يشغل الصوت — '+e.message)));
+    });
+    if(me!==run)return;
+    if(whole)break;
+  }
 }
 
 async function play(){
   const me=++run,c=cards[i];
   if(!c)return;
-  const whole=$('mode').value==='slide';
+  const paid=$('voice').value!=='device';
   playing=true;
   $('play').textContent='⏸ إيقاف';
   try{
-    for(;s<c.steps.length;s++){
-      if(me!==run)return;
-      const text=whole?c.steps.map(x=>x.speech||'').join('\n\n'):(c.steps[s].speech||c.steps[s].arabic||c.steps[s].term||'');
-      mark();
-      $('say').textContent='بيجهّز الصوت…';
-      const url=await tts(text);
-      if(me!==run)return;
-      if(!whole&&c.steps[s+1])tts(c.steps[s+1].speech||c.steps[s+1].arabic||'').catch(()=>{});
-      $('say').textContent=text;
-      audio.src=url;
-      try{audio.currentTime=0}catch(e){}
-      const lens=c.steps.map(x=>(x.speech||'').length),sum=lens.reduce((a,b)=>a+b,0);
-      audio.ontimeupdate=whole?()=>{
-        if(!audio.duration||!isFinite(audio.duration))return;
-        let t=(audio.currentTime/audio.duration)*sum,k=0;
-        while(k<lens.length-1&&t>lens[k])t-=lens[k++];
-        if(k!==s){s=k;mark()}
-      }:null;
-      await new Promise((ok,no)=>{
-        audio.onended=ok;
-        audio.onerror=()=>no(new Error('الصوت مشتغلش'));
-        audio.play().catch(e=>no(new Error('مقدرش يشغل الصوت — '+e.message)));
-      });
-      if(me!==run)return;
-      if(whole)break;
+    if(!paid){
+      const v=pickArabicVoice();
+      if(!v){
+        stop();
+        status('جهازك مفيهوش صوت عربي مثبّت، فالقراءة المجانية مش هتشتغل. اختار صوت Gemini المدفوع من فوق، أو اقرا الشرح المكتوب تحت.',true);
+        return;
+      }
+      status('');
+      if($('mode').value==='slide')await playSlideDevice(me,c,v);
+      else await playStepsDevice(me,c,v);
+    }else{
+      await playGemini(me,c);
     }
     if(me!==run)return;
     s=0;stop();
-    [...$('steps').children].forEach(d=>d.className='step done');
+    WB.setWhiteboardProgress($('steps'),c.steps.length-1,1,{mode:'full'});
   }catch(e){
     if(me!==run)return;
     stop();
-    $('say').textContent=c.steps[s]?.speech||'';
+    $('say').textContent=(c.steps[s]&&c.steps[s].speech)||'';
     if(e.status===429)status('حصة الصوت خلصت — اقرا الشرح تحت. ',true);
     else if(e.message==='cancelled')status('');
     else status('مشكلة في الصوت — '+e.message,true);
