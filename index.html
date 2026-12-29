@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المعيد</title>
+<style>
+:root{--bg:#fdfdfb;--ink:#14213d;--card:#fff;--line:#d9dee8;--p:#1d5fd6;--warn:#d97706;--err:#dc2626;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101826;--ink:#eef2fa;--card:#1a2436;--line:#34415a;--p:#5c93ff;--warn:#f59e0b;--err:#f87171}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:14px 14px 150px;max-width:760px;margin:auto}
+input,select,button{font:inherit;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;margin:5px 0}
+button{cursor:pointer;font-weight:700}.go{background:var(--p);color:#fff;border:0}.go:disabled{opacity:.55;cursor:wait}
+#status{white-space:pre-wrap;font-weight:600;min-height:1.6em;margin:8px 0}
+#status.err{color:var(--err)}
+.step{border:2px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;background:var(--card);opacity:.35;cursor:pointer;transition:opacity .2s,border-color .2s}
+.step.on{opacity:1;border-color:var(--p)}.step.done{opacity:1}
+.term,.en,.hl{direction:ltr;text-align:left}
+.term{font-size:20px;font-weight:800;color:var(--p)}
+.en{font-size:14px;opacity:.82;margin-top:3px}
+.hl{background:#ffe45c;color:#111;border-radius:6px;padding:2px 8px;display:inline-block;margin-top:5px;font-size:14px;font-weight:700}
+.ar{margin-top:5px}
+#say{line-height:1.8;font-size:17px;min-height:2em}
+#bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:8px 10px;background:var(--bg);border-top:1px solid var(--line);z-index:10}
+#bar button{flex:1}
+#prog{position:fixed;top:0;left:0;right:0;height:4px;z-index:20;pointer-events:none}
+#prog::after{content:'';display:block;height:100%;width:var(--pct,0%);background:var(--p);transition:width .3s ease}
+[hidden]{display:none!important}
+#titlewrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#title{flex:1;min-width:180px;margin:0;font-size:16px}
+.badge{display:inline-block;background:var(--warn);color:#fff;padding:2px 10px;border-radius:8px;font-size:12px;font-weight:700}
+kbd{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px;font-family:ui-monospace,monospace}
+.hint{font-size:13px;opacity:.7;margin-top:10px}
+</style></head><body>
+<div id="prog"></div>
+<div id="setup">
+<h2>المعيد</h2>
+<input id="key" type="password" placeholder="مفتاح Gemini API" autocomplete="off">
+<label><input id="keep" type="checkbox" style="width:auto"> احفظ المفتاح على الجهاز ده</label>
+<input id="file" type="file" accept="application/pdf">
+<select id="voice"><option value="Charon">صوت دكتور</option><option value="Aoede">صوت دكتورة</option></select>
+<select id="mode"><option value="step">صوت لكل خطوة (يبدأ أسرع ومتزامن)</option><option value="slide">صوت لكل سبورة (أوفر في الحصة)</option></select>
+<button class="go" id="start">ابدأ الشرح</button>
+<p class="hint">اختصارات: <kbd>←</kbd> التالي، <kbd>→</kbd> السابق، <kbd>Space</kbd> تشغيل/إيقاف، <kbd>Esc</kbd> إيقاف/إلغاء التحميل</p>
+</div>
+<p id="status"></p>
+<main id="board" hidden>
+<div id="titlewrap">
+  <h3 id="title"></h3>
+  <span id="newbadge" class="badge" hidden>+<span id="newcount">0</span> سبورة جديدة</span>
+</div>
+<div id="steps"></div>
+<p id="say"></p>
+</main>
+<div id="bar" hidden>
+  <button id="prev" title="السابق (→)">السابق</button>
+  <button class="go" id="play" title="تشغيل/إيقاف (Space)">▶ اشرح</button>
+  <button id="stop" title="إيقاف (Esc)">■</button>
+  <button id="next" title="التالي (←)">التالي</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const API='https://generativelanguage.googleapis.com/v1beta/';
+// رتّبنا الموديلات على اللي متأكدين إنه شغال على المفتاح ده (اتجرب فعليًا 30 ديسمبر 2026).
+// الأول أقوى وأسرع موديل Flash، وبعده helium كخط تاني على حصة تانية، وآخر اتنين أرخص حاجة للطوارئ.
+const BOARD=['gemini-3.8-flash','gemini-helium','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
+const TTS=['gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-2.5-flash-preview-tts'];
+
+let cards=[],i=0,s=0,run=0,playing=false,audio=new Audio();
+let cache=new Map(),loading=false,lastKnownCount=0,boardCtrl=null,hadError=false;
+
+try{$('key').value=localStorage.getItem('moeedKey')||'';$('keep').checked=!!$('key').value}catch(e){}
+
+const status=(t,err)=>{const el=$('status');el.textContent=t||'';el.className=err?'err':''};
+
+// ===== iOS/Safari autoplay unlock =====
+let unlocked=false;
+function unlockAudio(){
+  if(unlocked)return;unlocked=true;
+  try{
+    const buf=new ArrayBuffer(44),dv=new DataView(buf);
+    const w=(o,t)=>[...t].forEach((c,k)=>dv.setUint8(o+k,c.charCodeAt(0)));
+    w(0,'RIFF');dv.setUint32(4,36,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);
+    dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,24000,true);
+    dv.setUint32(28,48000,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,'data');
+    audio.src=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+    audio.play().catch(()=>{});
+    setTimeout(()=>{try{audio.pause();audio.removeAttribute('src')}catch(e){}},80);
+  }catch(e){}
+}
+document.addEventListener('click',unlockAudio,{once:true});
+document.addEventListener('touchstart',unlockAudio,{once:true});
+
+const b64=u=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(new Blob([u]))});
+
+// ===== POST with retry + backoff + external abort =====
+async function post(path,body,ms,extra={},signal){
+  const ctrl=new AbortController(),to=setTimeout(()=>ctrl.abort(),ms);
+  const onU=()=>{try{ctrl.abort()}catch(e){}};
+  if(signal){
+    if(signal.aborted)throw new Error('cancelled');
+    signal.addEventListener('abort',onU,{once:true});
+  }
+  let lastErr;
+  try{
+    for(let k=0;k<3;k++){
+      if(signal?.aborted)throw new Error('cancelled');
+      try{
+        const r=await fetch(API+path,{
+          method:'POST',
+          headers:{'Content-Type':'application/json','x-goog-api-key':$('key').value.trim(),...extra},
+          body:JSON.stringify(body),
+          signal:ctrl.signal
+        });
+        const j=await r.json().catch(()=>({}));
+        if(!r.ok){const e=new Error(`${r.status}: ${j.error?.message||'خطأ'}`);e.status=r.status;throw e}
+        return j;
+      }catch(e){
+        if(signal?.aborted)throw new Error('cancelled');
+        if(ctrl.signal.aborted)throw new Error('timeout');
+        const retryable=!e.status||e.status===429||e.status===408||e.status>=500;
+        if(retryable&&k<2){
+          lastErr=e;
+          await new Promise(z=>setTimeout(z,800*Math.pow(2,k)));
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw lastErr||new Error('فشل');
+  }finally{
+    clearTimeout(to);
+    if(signal)signal.removeEventListener('abort',onU);
+  }
+}
+
+// ===== Schema + parsing =====
+const str={type:'string'};
+const SCHEMA={type:'object',required:['cards'],properties:{cards:{type:'array',items:{type:'object',required:['title','steps'],properties:{title:str,steps:{type:'array',items:{type:'object',required:['term','enNote','arabic','speech'],properties:{term:str,enNote:str,arabic:str,highlight:str,speech:str}}}}}}}};
+
+function repairJSON(s){
+  const ci=s.indexOf('"cards"');
+  if(ci<0)return null;
+  const arrStart=s.indexOf('[',ci);
+  if(arrStart<0)return null;
+  const out=[];
+  let depth=0,inStr=false,esc=false,start=-1;
+  for(let p=arrStart+1;p<s.length;p++){
+    const ch=s[p];
+    if(inStr){
+      if(esc)esc=false;
+      else if(ch==='\\')esc=true;
+      else if(ch==='"')inStr=false;
+      continue;
+    }
+    if(ch==='"'){inStr=true;continue}
+    if(ch==='{'){if(depth===0)start=p;depth++}
+    else if(ch==='}'){
+      depth--;
+      if(depth===0&&start>=0){
+        try{
+          const c=JSON.parse(s.slice(start,p+1));
+          if(c?.steps?.length)out.push(c);
+        }catch(e){}
+        start=-1;
+      }
+    }else if(ch===']'&&depth===0)break;
+  }
+  return out.length?out:null;
+}
+
+function parseCards(t){
+  if(!t||!t.trim())throw new Error('رد فاضي');
+  const clean=t.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
+  const tryObj=u=>{
+    const o=JSON.parse(u);
+    if(!o.cards)throw new Error('مفيش cards');
+    const c=o.cards.filter(x=>x?.steps?.length);
+    if(!c.length)throw new Error('cards فاضية');
+    return c;
+  };
+  try{return tryObj(clean)}catch(e){}
+  const m=clean.match(/\{[\s\S]*\}/);
+  if(m){try{return tryObj(m[0])}catch(e){}}
+  const salvaged=repairJSON(clean);
+  if(salvaged)return salvaged;
+  throw new Error('الـ JSON مش مفهوم');
+}
+
+// ===== Board generation =====
+async function makeCards(data,n,note,prevContext){
+  let last;
+  for(const m of BOARD){
+    try{
+      status(`${note} — بيكتب الشرح (${m})…`);
+      const userParts=[{inlineData:{mimeType:'application/pdf',data}}];
+      let prompt=`طلّع حوالي ${n} سبورات.`;
+      if(prevContext){
+        prompt+=`\n\nالسبورة السابقة كانت عن: ${prevContext.title}\nمصطلحاتها: ${prevContext.terms.join(', ')}\nكمّل من غير تكرار، واربط اللي جاي باللي فات.`;
+      }
+      userParts.push({text:prompt});
+      const j=await post(`models/${m}:generateContent`,{
+        systemInstruction:{parts:[{text:'انت دكتور طب مصري ممتاز بيشرح على سبورة. اعتمد على المحاضرة بس، واقرا الرسومات بدقة، ولو حاجة مش واضحة ما تخمنهاش. غطي كل المفاهيم المهمة. كل سبورة 3-4 خطوات: term المصطلح بالإنجليزي، enNote سطر إنجليزي علمي 6-14 كلمة، arabic إشارة مصرية قصيرة، highlight معلومة الامتحان لو موجودة، speech شرح بالعامية المصرية 2-4 جمل فيه ليه وإزاي وربط بالخطوة اللي قبلها.'}]},
+        contents:[{role:'user',parts:userParts}],
+        generationConfig:{responseMimeType:'application/json',responseJsonSchema:SCHEMA,mediaResolution:'MEDIA_RESOLUTION_MEDIUM',maxOutputTokens:32768,temperature:0.4}
+      },240000,{},boardCtrl?.signal);
+      const t=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+      const parsed=parseCards(t);
+      return parsed;
+    }catch(e){
+      if(e.message==='cancelled')throw e;
+      last=e;
+      if([401,403].includes(e.status)||/API key/i.test(e.message))throw e;
+    }
+  }
+  throw last||new Error('مفيش موديل رد');
+}
+
+// ===== TTS with fallback =====
+function wav(u){
+  const h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,k)=>h.setUint8(o+k,c.charCodeAt(0)));
+  w(0,'RIFF');h.setUint32(4,36+u.length,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);
+  h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,24000,true);
+  h.setUint32(28,48000,true);h.setUint16(32,2,true);h.setUint16(34,16,true);
+  w(36,'data');h.setUint32(40,u.length,true);
+  return new Blob([h,u],{type:'audio/wav'});
+}
+function bytesToUrl(a){
+  const u=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+  const mime=a.mime_type||a.mimeType||'audio/wav';
+  return URL.createObjectURL(/l16|pcm/i.test(mime)?wav(u):new Blob([u],{type:mime}));
+}
+function tts(text){
+  const key=$('voice').value+'\u0001'+text;
+  if(cache.has(key))return cache.get(key);
+  const p=(async()=>{
+    let last;
+    // TTS على نفس مسار generateContent — مسار interactions مش بيبعت CORS headers
+    // فالمتصفح بيرفضه دايمًا (اتأكدنا في كروم 30 ديسمبر 2026).
+    for(const m of TTS){
+      try{
+        const j=await post(`models/${m}:generateContent`,{
+          contents:[{parts:[{text}]}],
+          generationConfig:{
+            responseModalities:['AUDIO'],
+            speechConfig:{languageCode:'ar-EG',voiceConfig:{prebuiltVoiceConfig:{voiceName:$('voice').value}}}
+          }
+        },120000);
+        const a=(j.candidates?.[0]?.content?.parts||[]).find(p=>p.inlineData)?.inlineData;
+        if(!a?.data)throw new Error('مفيش صوت');
+        return bytesToUrl(a);
+      }catch(e){last=e;if([401,403].includes(e.status))throw e}
+    }
+    throw last||new Error('TTS فشل');
+  })();
+  cache.set(key,p);
+  p.catch(()=>cache.delete(key));
+  return p;
+}
+
+// ===== UI =====
+function show(n,keep){
+  if(n<0||n>=cards.length)return;
+  if(keep){
+    $('title').textContent=`${i+1}/${cards.length} · ${cards[i].title}`;
+    if(cards.length>lastKnownCount){
+      $('newcount').textContent=cards.length-lastKnownCount;
+      $('newbadge').hidden=false;
+    }
+    return;
+  }
+  stop();
+  i=n;s=0;lastKnownCount=cards.length;
+  $('newbadge').hidden=true;
+  $('title').textContent=`${i+1}/${cards.length} · ${cards[i].title}`;
+  $('steps').replaceChildren(...cards[i].steps.map((st,k)=>{
+    const d=document.createElement('div');d.className='step done';
+    for(const[c,v]of[['term',st.term],['en',st.enNote],['ar',st.arabic],['hl',st.highlight]]){
+      if(!v)continue;
+      const e=document.createElement('div');e.className=c;e.textContent=v;d.append(e);
+    }
+    d.onclick=()=>{stop();s=k;play()};
+    return d;
+  }));
+  $('say').textContent='';
+}
+
+const mark=()=>[...$('steps').children].forEach((d,k)=>d.className='step'+(k===s?' on':k<s?' done':''));
+function stop(){
+  run++;playing=false;
+  try{audio.pause()}catch(e){}
+  const pb=$('play');if(pb)pb.textContent='▶ اشرح';
+}
+
+async function play(){
+  const me=++run,c=cards[i];
+  if(!c)return;
+  const whole=$('mode').value==='slide';
+  playing=true;
+  $('play').textContent='⏸ إيقاف';
+  try{
+    for(;s<c.steps.length;s++){
+      if(me!==run)return;
+      const text=whole?c.steps.map(x=>x.speech||'').join('\n\n'):(c.steps[s].speech||c.steps[s].arabic||c.steps[s].term||'');
+      mark();
+      $('say').textContent='بيجهّز الصوت…';
+      const url=await tts(text);
+      if(me!==run)return;
+      if(!whole&&c.steps[s+1])tts(c.steps[s+1].speech||c.steps[s+1].arabic||'').catch(()=>{});
+      $('say').textContent=text;
+      audio.src=url;
+      try{audio.currentTime=0}catch(e){}
+      const lens=c.steps.map(x=>(x.speech||'').length),sum=lens.reduce((a,b)=>a+b,0);
+      audio.ontimeupdate=whole?()=>{
+        if(!audio.duration||!isFinite(audio.duration))return;
+        let t=(audio.currentTime/audio.duration)*sum,k=0;
+        while(k<lens.length-1&&t>lens[k])t-=lens[k++];
+        if(k!==s){s=k;mark()}
+      }:null;
+      await new Promise((ok,no)=>{
+        audio.onended=ok;
+        audio.onerror=()=>no(new Error('الصوت مشتغلش'));
+        audio.play().catch(e=>no(new Error('مقدرش يشغل الصوت — '+e.message)));
+      });
+      if(me!==run)return;
+      if(whole)break;
+    }
+    if(me!==run)return;
+    s=0;stop();
+    [...$('steps').children].forEach(d=>d.className='step done');
+  }catch(e){
+    if(me!==run)return;
+    stop();
+    $('say').textContent=c.steps[s]?.speech||'';
+    if(e.status===429)status('حصة الصوت خلصت — اقرا الشرح تحت. ',true);
+    else if(e.message==='cancelled')status('');
+    else status('مشكلة في الصوت — '+e.message,true);
+  }
+}
+
+// ===== Start =====
+$('start').onclick=async()=>{
+  const f=$('file').files[0];
+  if(!$('key').value.trim()||!f){status('حط المفتاح واختار ملف PDF.',true);return}
+  try{$('keep').checked?localStorage.setItem('moeedKey',$('key').value.trim()):localStorage.removeItem('moeedKey')}catch(e){}
+  unlockAudio();
+  stop();
+  $('start').disabled=true;
+  cards=[];cache.clear();i=0;s=0;lastKnownCount=0;loading=true;hadError=false;
+  $('board').hidden=true;$('bar').hidden=true;$('setup').hidden=false;
+  $('prog').style.setProperty('--pct','0%');
+  boardCtrl=new AbortController();
+  let cancelled=false;
+  try{
+    status('بيقرا الملف…');
+    const src=await PDFLib.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});
+    const total=src.getPageCount();
+    let done=0;
+    for(let a=0;a<total;a+=12){
+      if(boardCtrl.signal.aborted){cancelled=true;break}
+      const d=await PDFLib.PDFDocument.create(),len=Math.min(12,total-a);
+      (await d.copyPages(src,[...Array(len).keys()].map(k=>a+k))).forEach(p=>d.addPage(p));
+      const lastCard=cards[cards.length-1];
+      const prevCtx=lastCard?{title:lastCard.title,terms:lastCard.steps.map(x=>x.term)}:null;
+      try{
+        const fresh=await makeCards(
+          await b64(await d.save()),
+          Math.max(2,Math.round(len*.6)),
+          `صفحات ${a+1}-${a+len} من ${total}`,
+          prevCtx
+        );
+        const wasHidden=$('board').hidden;
+        cards.push(...fresh);
+        done+=len;
+        $('prog').style.setProperty('--pct',Math.round(done/total*100)+'%');
+        if(wasHidden&&cards.length){
+          $('board').hidden=false;$('bar').hidden=false;$('setup').hidden=true;
+          show(0);
+        }else if(!wasHidden&&cards.length){
+          show(i,true);
+        }
+      }catch(e){
+        if(e.message==='cancelled'){cancelled=true;break}
+        if(!cards.length)throw e;
+        hadError=true;status(`الشرح وقف عند صفحة ${a+1}: ${e.message}`,true);
+        break;
+      }
+    }
+    if(cancelled)status(`اتلغى. اتولد ${cards.length} سبورة.`);
+    else if(!hadError)status(`جاهز: ${cards.length} سبورة`);
+  }catch(e){
+    if(e.message==='cancelled')status('اتلغى.');
+    else status('حصلت مشكلة — '+e.message,true);
+  }finally{
+    loading=false;boardCtrl=null;$('start').disabled=false;
+  }
+};
+
+// ===== Controls =====
+$('play').onclick=()=>{
+  if(playing){stop();return}
+  status('');play();
+};
+$('stop').onclick=()=>stop();
+$('next').onclick=()=>i+1<cards.length&&show(i+1);
+$('prev').onclick=()=>i>0&&show(i-1);
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(loading&&boardCtrl){e.preventDefault();boardCtrl.abort();return}
+    if(playing){e.preventDefault();stop();return}
+  }
+  if($('setup').hidden===false||!cards.length)return;
+  const tag=document.activeElement?.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
+  if(e.key==='ArrowLeft'){e.preventDefault();if(i+1<cards.length)show(i+1)}
+  else if(e.key==='ArrowRight'){e.preventDefault();if(i>0)show(i-1)}
+  else if(e.key===' '){e.preventDefault();$('play').click()}
+});
+</script></body></html>
